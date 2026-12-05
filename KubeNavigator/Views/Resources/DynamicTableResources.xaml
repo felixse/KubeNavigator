@@ -17,4 +17,42 @@
   <DataTemplate x:Key="ConditionStatusItemTemplate">
     <controls:StatusTextBlock />
   </DataTemplate>
+  <DataTemplate x:Key="ResourceTableColumnHeaderTemplate">
+    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding}" />
+  </DataTemplate>
+  <DataTemplate x:Key="TableTextCellTemplate">
+    <TextBlock VerticalAlignment="Center" Text="{Binding Value}" />
+  </DataTemplate>
+  <DataTemplate x:Key="TableAgeCellTemplate">
+    <controls:AgeTextBlock VerticalAlignment="Center" Timestamp="{Binding Value}" />
+  </DataTemplate>
+  <DataTemplate x:Key="TableStatusCellTemplate">
+    <controls:StatusTextBlock VerticalAlignment="Center" Status="{Binding Value}" />
+  </DataTemplate>
+  <DataTemplate x:Key="TableContainerStatusesCellTemplate">
+    <ItemsRepeater
+      VerticalAlignment="Center"
+      ElementClearing="OnContainerStatusElementClearing"
+      ElementPrepared="OnContainerStatusElementPrepared"
+      ItemsSource="{Binding Value}"
+      ItemTemplate="{StaticResource ContainerStatusItemTemplate}"
+    >
+      <ItemsRepeater.Layout>
+        <StackLayout Orientation="Horizontal" Spacing="4" />
+      </ItemsRepeater.Layout>
+    </ItemsRepeater>
+  </DataTemplate>
+  <DataTemplate x:Key="TableConditionsCellTemplate">
+    <ItemsRepeater
+      VerticalAlignment="Center"
+      ElementClearing="OnConditionStatusElementClearing"
+      ElementPrepared="OnConditionStatusElementPrepared"
+      ItemsSource="{Binding Value}"
+      ItemTemplate="{StaticResource ConditionStatusItemTemplate}"
+    >
+      <ItemsRepeater.Layout>
+        <StackLayout Orientation="Horizontal" Spacing="8" />
+      </ItemsRepeater.Layout>
+    </ItemsRepeater>
+  </DataTemplate>
 </ResourceDictionary>

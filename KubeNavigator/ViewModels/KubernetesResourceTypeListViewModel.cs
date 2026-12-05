@@ -22,6 +22,8 @@ public partial class KubernetesResourceTypeListViewModel : ListViewModel
 
     public ImmutableArray<ResourceColumn> Columns { get; }
 
+    public override IReadOnlyList<Tables.TableColumnViewModel> TableColumns { get; }
+
     private INotifyCollectionChanged? _sourceCollection;
     private NotifyCollectionChangedEventHandler? _collectionChangedHandler;
 
@@ -42,6 +44,11 @@ public partial class KubernetesResourceTypeListViewModel : ListViewModel
         Cluster = cluster;
         ResourceType = resourceType;
         Columns = columns ?? KubernetesResourceViewModel.GetDefaultColumns();
+        TableColumns = Columns.Select(column => new Tables.TableColumnViewModel(
+            column.Header,
+            item => column.ValueAccessor((KubernetesResourceViewModel)item),
+            column.ColumnType
+        )).ToArray();
     }
 
     public async Task ActivateAsync()

@@ -16,6 +16,9 @@ public abstract partial class ListViewModel : ObservableObject, INavigationTarge
 
     public string? Subtitle { get; init; }
 
+    public virtual IReadOnlyList<Tables.TableColumnViewModel> TableColumns =>
+        System.Array.Empty<Tables.TableColumnViewModel>();
+
     [ObservableProperty]
     public partial bool IsPinned { get; private set; }
 

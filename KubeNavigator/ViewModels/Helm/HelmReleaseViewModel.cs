@@ -48,6 +48,7 @@ public partial class HelmReleaseViewModel : ObservableObject, ISelectable, IDeta
     public HelmReleaseViewModel(HelmRelease helmRelease, ClusterViewModel cluster)
     {
         Cluster = cluster;
+        Revisions.CollectionChanged += (_, _) => OnPropertyChanged(string.Empty);
         Revisions.Add(helmRelease);
         Commands.Add(
             new ItemCommand

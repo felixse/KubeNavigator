@@ -11,6 +11,20 @@ namespace KubeNavigator.ViewModels.Helm;
 
 public partial class HelmReleasesViewModel : ListViewModel
 {
+    public override IReadOnlyList<Tables.TableColumnViewModel> TableColumns => ReleaseColumns;
+
+    private static readonly Tables.TableColumnViewModel[] ReleaseColumns =
+    [
+        new("Name", item => ((HelmReleaseViewModel)item).Name),
+        new("Namespace", item => ((HelmReleaseViewModel)item).Namespace),
+        new("Chart", item => ((HelmReleaseViewModel)item).Chart),
+        new("Revision", item => ((HelmReleaseViewModel)item).HelmRelease.Version),
+        new("Version", item => ((HelmReleaseViewModel)item).Version),
+        new("App Version", item => ((HelmReleaseViewModel)item).AppVersion),
+        new("Status", item => ((HelmReleaseViewModel)item).Status, ResourceColumnType.Status),
+        new("Updated", item => ((HelmReleaseViewModel)item).Updated, ResourceColumnType.Age),
+    ];
+
     public HelmReleasesViewModel(WorkspaceViewModel workspace, ClusterViewModel cluster)
         : base(
             workspace,

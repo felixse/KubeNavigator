@@ -9,6 +9,8 @@
     xmlns:filters="using:KubeNavigator.ViewModels.Filters"
     xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:tabular="using:Microsoft.UI.Xaml.Controls.Tabular"
+    xmlns:tablecontrols="using:KubeNavigator.Views.Controls"
     xmlns:templateselectors="using:KubeNavigator.TemplateSelectors"
     xmlns:viewmodels="using:KubeNavigator.ViewModels"
     x:Name="Root"
@@ -31,6 +33,166 @@
         </templateselectors:NamespaceFilterTemplateSelector>
         <templateselectors:TableTemplateSelector x:Key="TableTemplateSelector" />
         <templateselectors:TableHeaderTemplateSelector x:Key="TableHeaderTemplateSelector" />
+        <Style x:Key="ResourceTableStyle" TargetType="tabular:TableView">
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="TabNavigation" Value="Once" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="tabular:TableView">
+                        <Border
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}">
+                            <Grid x:Name="PART_LayoutRoot">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <Border
+                                    x:Name="PART_HeaderRow"
+                                    Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+                                    BorderBrush="{ThemeResource ControlElevationBorderBrush}"
+                                    BorderThickness="0,0,0,1">
+                                    <ScrollViewer
+                                        x:Name="PART_HeaderScroller"
+                                        HorizontalScrollBarVisibility="Hidden"
+                                        HorizontalScrollMode="Disabled"
+                                        VerticalScrollBarVisibility="Disabled"
+                                        VerticalScrollMode="Disabled">
+                                        <tabular:TableViewCellsPanel x:Name="PART_HeaderHost" HorizontalAlignment="Left" />
+                                    </ScrollViewer>
+                                </Border>
+                                <ScrollViewer
+                                    x:Name="PART_BodyScroller"
+                                    Grid.Row="1"
+                                    HorizontalScrollBarVisibility="Auto"
+                                    HorizontalScrollMode="Auto"
+                                    VerticalContentAlignment="Stretch"
+                                    VerticalScrollBarVisibility="Auto"
+                                    VerticalScrollMode="Auto">
+                                    <Grid x:Name="PART_BodyContent" Background="Transparent">
+                                        <ItemsRepeater x:Name="PART_RowsRepeater" VerticalCacheLength="2">
+                                            <ItemsRepeater.Layout>
+                                                <StackLayout Orientation="Vertical" />
+                                            </ItemsRepeater.Layout>
+                                        </ItemsRepeater>
+                                        <ContentControl
+                                            x:Name="PART_EmptyStatePresenter"
+                                            HorizontalContentAlignment="Center"
+                                            VerticalContentAlignment="Center"
+                                            IsTabStop="False"
+                                            Visibility="Collapsed" />
+                                    </Grid>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ResourceTableColumnHeaderStyle" TargetType="tabular:TableViewColumnHeader">
+            <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorSecondaryBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="tabular:TableViewColumnHeader">
+                        <Grid x:Name="HeaderRoot" Background="{TemplateBinding Background}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver" />
+                                    <VisualState x:Name="Pressed" />
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="PART_ContentPresenter.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                                <VisualStateGroup x:Name="HighContrastStates">
+                                    <VisualState x:Name="HighContrastNormal" />
+                                    <VisualState x:Name="HighContrastSortable">
+                                        <VisualState.Setters>
+                                            <Setter Target="HeaderRoot.Background" Value="{ThemeResource SystemColorButtonFaceColorBrush}" />
+                                            <Setter Target="PART_ContentPresenter.Foreground" Value="{ThemeResource SystemColorButtonTextColorBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="HighContrastPointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="HeaderRoot.Background" Value="{ThemeResource SystemColorHighlightColorBrush}" />
+                                            <Setter Target="PART_ContentPresenter.Foreground" Value="{ThemeResource SystemColorHighlightTextColorBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="HighContrastPressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="HeaderRoot.Background" Value="{ThemeResource SystemColorHighlightColorBrush}" />
+                                            <Setter Target="PART_ContentPresenter.Foreground" Value="{ThemeResource SystemColorHighlightTextColorBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                                <VisualStateGroup x:Name="SortStates">
+                                    <VisualState x:Name="Unsorted" />
+                                    <VisualState x:Name="UnsortedSortAvailable">
+                                        <VisualState.Setters>
+                                            <Setter Target="PART_SortIndicatorHost.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="SortAscending">
+                                        <VisualState.Setters>
+                                            <Setter Target="PART_SortIndicatorHost.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="SortDescending">
+                                        <VisualState.Setters>
+                                            <Setter Target="PART_SortIndicatorHost.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter
+                                x:Name="PART_ContentPresenter"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                Foreground="{TemplateBinding Foreground}"
+                                Padding="0" />
+                            <Border
+                                x:Name="PART_SortIndicatorHost"
+                                Margin="{TemplateBinding Padding}"
+                                Padding="4,0,0,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                IsHitTestVisible="False"
+                                Visibility="Collapsed" />
+                            <Border
+                                x:Name="ResourceTableHeaderSeparator"
+                                Width="2"
+                                Height="16"
+                                Margin="0,0,3,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Background="{TemplateBinding BorderBrush}"
+                                IsHitTestVisible="False" />
+                            <Border x:Name="PART_ResizeGripperHost" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style
+            x:Key="ResourceTableSelectionHeaderStyle"
+            BasedOn="{StaticResource ResourceTableColumnHeaderStyle}"
+            TargetType="tabular:TableViewColumnHeader">
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
     </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
@@ -107,35 +269,94 @@
                     Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
         </Grid>
-        <ListView
-            x:Name="ItemsListView"
+        <TabView
             Grid.Row="1"
-            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource ControlElevationBorderBrush}"
-            BorderThickness="1"
-            ContainerContentChanging="ItemsListView_ContainerContentChanging"
-            CornerRadius="4"
-            ItemTemplateSelector="{StaticResource TableTemplateSelector}"
-            ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
-            ScrollViewer.HorizontalScrollBarVisibility="Auto"
-            ScrollViewer.HorizontalScrollMode="Auto"
-            SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}">
-            <ListView.Header>
-                <Border
-                    Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+            IsAddTabButtonVisible="False"
+            TabWidthMode="SizeToContent">
+            <TabViewItem Header="TableView (experimental)" IsClosable="False">
+                <tabular:TableView
+                    x:Name="ItemsTableView"
+                    tablecontrols:TableColumns.ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                    tablecontrols:TableColumns.Source="{x:Bind ViewModel.TableColumns}"
+                    AutomationProperties.Name="{x:Bind ViewModel.Title}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource ControlElevationBorderBrush}"
-                    BorderThickness="0,0,0,1">
-                    <interactivity:Interaction.Behaviors>
-                        <behaviors:StickyHeaderBehavior />
-                    </interactivity:Interaction.Behaviors>
-                    <ContentControl
-                        x:Name="HeaderContent"
-                        Content="{x:Bind ViewModel}"
-                        ContentTemplateSelector="{StaticResource TableHeaderTemplateSelector}"
-                        SizeChanged="HeaderContent_SizeChanged" />
-                </Border>
-            </ListView.Header>
-        </ListView>
+                    BorderThickness="1"
+                    ColumnHeaderStyle="{StaticResource ResourceTableColumnHeaderStyle}"
+                    ContextRequested="ItemsTableView_ContextRequested"
+                    CornerRadius="4"
+                    GridLinesVisibility="None"
+                    Loaded="ItemsTableView_Loaded"
+                    SelectionChanged="ItemsTableView_SelectionChanged"
+                    Style="{StaticResource ResourceTableStyle}"
+                    Unloaded="ItemsTableView_Unloaded">
+                    <tabular:TableView.Resources>
+                        <ResourceDictionary>
+                            <Thickness x:Key="TableViewCellPaddingMedium">8,4,8,4</Thickness>
+                            <Thickness x:Key="TableViewCellTextPaddingMedium">8,3,8,5</Thickness>
+                            <Thickness x:Key="TableViewHeaderCellPaddingMedium">0</Thickness>
+                            <Thickness x:Key="TableViewHeaderTextPaddingMedium">0</Thickness>
+                        </ResourceDictionary>
+                    </tabular:TableView.Resources>
+                    <tabular:TableViewTemplateColumn
+                        CanResize="False"
+                        CanSort="False"
+                        Header="{x:Bind ViewModel}"
+                        HeaderStyle="{StaticResource ResourceTableSelectionHeaderStyle}"
+                        IsReadOnly="True"
+                        Width="76">
+                        <tabular:TableViewTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <CheckBox
+                                    MinWidth="0"
+                                    Margin="16,0,0,0"
+                                    AutomationProperties.Name="Select all visible items"
+                                    IsChecked="{Binding IsAllSelected, Mode=TwoWay}" />
+                            </DataTemplate>
+                        </tabular:TableViewTemplateColumn.HeaderTemplate>
+                        <tabular:TableViewTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox
+                                    MinWidth="0"
+                                    Margin="16,0,0,0"
+                                    AutomationProperties.Name="Select item for bulk actions"
+                                    IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+                            </DataTemplate>
+                        </tabular:TableViewTemplateColumn.CellTemplate>
+                    </tabular:TableViewTemplateColumn>
+                </tabular:TableView>
+            </TabViewItem>
+            <TabViewItem Header="Community Toolkit" IsClosable="False">
+                <ListView
+                    x:Name="ItemsListView"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    ContainerContentChanging="ItemsListView_ContainerContentChanging"
+                    CornerRadius="4"
+                    ItemTemplateSelector="{StaticResource TableTemplateSelector}"
+                    ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                    ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                    ScrollViewer.HorizontalScrollMode="Auto"
+                    SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}">
+                    <ListView.Header>
+                        <Border
+                            Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+                            BorderBrush="{ThemeResource ControlElevationBorderBrush}"
+                            BorderThickness="0,0,0,1">
+                            <interactivity:Interaction.Behaviors>
+                                <behaviors:StickyHeaderBehavior />
+                            </interactivity:Interaction.Behaviors>
+                            <ContentControl
+                                x:Name="HeaderContent"
+                                Content="{x:Bind ViewModel}"
+                                ContentTemplateSelector="{StaticResource TableHeaderTemplateSelector}"
+                                SizeChanged="HeaderContent_SizeChanged" />
+                        </Border>
+                    </ListView.Header>
+                </ListView>
+            </TabViewItem>
+        </TabView>
         <ProgressRing Grid.Row="1" Visibility="{x:Bind ViewModel.Items, Mode=OneWay, Converter={StaticResource NullToVisibleConverter}}" />
     </Grid>
 </UserControl>

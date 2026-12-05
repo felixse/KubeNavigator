@@ -325,6 +325,7 @@ public partial class KubernetesService
                 pod.Name(),
                 pod.Namespace(),
                 ["sh", "-c", "clear; (bash || sh || echo 'no shell found')"],
+                webSocketSubProtocol: WebSocketProtocol.V4BinaryWebsocketProtocol,
                 cancellationToken: cancellationToken
             );
             Log.PodExecSessionOpened(_logger, pod.Name(), pod.Namespace(), _contextName);

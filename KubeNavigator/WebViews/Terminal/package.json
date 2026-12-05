@@ -9,15 +9,15 @@
     "preview": "vite preview"
   },
   "devDependencies": {
-    "typescript": "^6.0.2",
-    "vite": "^8.0.8",
-    "vite-plugin-singlefile": "^2.3.2"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vite-plugin-singlefile": "^2.3.4"
   },
   "dependencies": {
-    "@xterm/addon-fit": "^0.12.0-beta.197",
-    "@xterm/addon-search": "^0.17.0-beta.197",
-    "@xterm/addon-webgl": "^0.20.0-beta.196",
-    "@xterm/xterm": "^6.1.0-beta.197",
-    "ts-pattern": "^5.9.0"
+    "@xterm/addon-fit": "^0.12.0-beta.336",
+    "@xterm/addon-search": "^0.17.0-beta.334",
+    "@xterm/addon-webgl": "^0.20.0-beta.333",
+    "@xterm/xterm": "^6.1.0-beta.340",
+    "ts-pattern": "^5.9.2"
   }
 }

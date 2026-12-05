@@ -67,20 +67,26 @@
    cd KubeNavigator
    ```
 
-2. **Install .NET 10 SDK**
-   - Download from [Microsoft .NET Downloads](https://dotnet.microsoft.com/download/dotnet/10.0)
+2. **Install build tools**
+   - Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), Windows SDK 10.0.26100 or newer, and Node.js 20.19 or later in the 20.x series, or 22.12 or newer.
 
-3. **Restore NuGet packages**
+3. **Build the terminal**
+   ```bash
+   npm ci --prefix KubeNavigator/WebViews/Terminal
+   npm run build --prefix KubeNavigator/WebViews/Terminal
+   ```
+
+4. **Restore NuGet packages**
    ```bash
    dotnet restore
    ```
 
-4. **Build the application**
+5. **Build the application**
    ```bash
    dotnet build --configuration Release
    ```
 
-5. **Run the application**
+6. **Run the application**
    ```bash
    dotnet run --project KubeNavigator
    ```

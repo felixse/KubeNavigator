@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>KubeNavigator</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -63,47 +63,47 @@
     <ProjectCapability Include="Msix" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="CliWrap" Version="3.10.1" />
+    <PackageReference Include="CliWrap" Version="3.10.5" />
     <PackageReference
       Include="CommunityToolkit.Labs.WinUI.Controls.DataTable"
-      Version="0.1.251217-build.2433"
+      Version="0.1.261205-build.2762"
     />
     <PackageReference
       Include="CommunityToolkit.Labs.WinUI.Controls.MarkdownTextBlock"
-      Version="0.1.251217-build.2433"
+      Version="0.1.261205-build.2762"
     />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="CommunityToolkit.WinUI.Behaviors" Version="8.3.260402-preview2" />
-    <PackageReference Include="CommunityToolkit.WinUI.Collections" Version="8.3.260402-preview2" />
+    <PackageReference Include="CommunityToolkit.WinUI.Behaviors" Version="8.3.261203" />
+    <PackageReference Include="CommunityToolkit.WinUI.Collections" Version="8.3.261203" />
     <PackageReference
       Include="CommunityToolkit.WinUI.Controls.HeaderedControls"
-      Version="8.3.260402-preview2"
+      Version="8.3.261203"
     />
     <PackageReference
       Include="CommunityToolkit.WinUI.Controls.Primitives"
-      Version="8.3.260402-preview2"
+      Version="8.3.261203"
     />
     <PackageReference
       Include="CommunityToolkit.WinUI.Controls.Segmented"
-      Version="8.3.260402-preview2"
+      Version="8.3.261203"
     />
     <PackageReference
       Include="CommunityToolkit.WinUI.Controls.SettingsControls"
-      Version="8.3.260402-preview2"
+      Version="8.3.261203"
     />
-    <PackageReference Include="CommunityToolkit.WinUI.Converters" Version="8.3.260402-preview2" />
-    <PackageReference Include="CommunityToolkit.WinUI.Media" Version="8.3.260402-preview2" />
+    <PackageReference Include="CommunityToolkit.WinUI.Converters" Version="8.3.261203" />
+    <PackageReference Include="CommunityToolkit.WinUI.Media" Version="8.3.261203" />
     <PackageReference Include="FuseSharp" Version="1.4.0" />
-    <PackageReference Include="KubernetesClient" Version="19.0.2" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.1839" />
+    <PackageReference Include="KubernetesClient" Version="21.0.41" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.1-experimental" />
     <PackageReference Include="Nito.AsyncEx" Version="5.1.2" />
-    <PackageReference Include="Serilog" Version="4.3.1" />
-    <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
-    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+    <PackageReference Include="Serilog" Version="4.4.2" />
+    <PackageReference Include="Serilog.Extensions.Logging" Version="11.0.1" />
+    <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageReference Include="SystemTextJson.JsonDiffPatch" Version="2.0.0" />
-    <PackageReference Include="WinUIEdit" Version="0.0.4-prerelease" />
-    <PackageReference Include="WinUIEx" Version="2.9.0" />
+    <PackageReference Include="WinUIEdit" Version="0.0.5-prerelease" />
+    <PackageReference Include="WinUIEx" Version="2.9.3" />
   </ItemGroup>
   <ItemGroup>
     <Page Update="Views\ConfirmDeletionDialog.xaml">

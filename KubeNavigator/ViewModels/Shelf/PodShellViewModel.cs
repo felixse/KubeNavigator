@@ -1,6 +1,5 @@
 ﻿using System;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,8 +18,6 @@ public partial class PodShellViewModel : ObservableObject, IShelfItem
     private PodExecSession? _session;
     private readonly CancellationTokenSource _cts;
     private readonly ILogger<PodShellViewModel> _logger;
-    private StreamReader? _reader;
-    private string? _lastLine;
     private readonly AsyncManualResetEvent _initialized = new AsyncManualResetEvent(false);
 
     public PodShellViewModel(PodViewModel pod, ClusterViewModel cluster, ThemeManager themeManager)
@@ -56,73 +53,88 @@ public partial class PodShellViewModel : ObservableObject, IShelfItem
     {
         Log.ExecSessionStarting(_logger, Pod.Name, Pod.Namespace);
 
-        _session = await Cluster.Context.ExecAsync(Pod.Pod, _cts.Token);
-        Log.ExecSessionOpened(_logger, Pod.Name, Pod.Namespace);
-        _session.Closed += async (s, e) =>
+        var session = await Cluster.Context.ExecAsync(Pod.Pod, _cts.Token);
+        if (_cts.IsCancellationRequested)
         {
-            await Cluster.App.DispatcherQueue.EnqueueAsync(async () =>
-            {
-                var exitedByUser =
-                    _lastLine
-                        ?.Replace("\0", string.Empty)
-                        .Split(Environment.NewLine)
-                        .Where(l => !string.IsNullOrWhiteSpace(l))
-                        .LastOrDefault()
-                        ?.EndsWith("exit")
-                    ?? false;
-
-                if (!exitedByUser)
-                {
-                    Log.ExecSessionClosedUnexpectedly(_logger, Pod.Name, Pod.Namespace, _lastLine);
-                    Cluster.App.WindowManager.ActiveWindow.ShowMessage(
-                        "Exec session closed",
-                        _lastLine ?? "Unknown error",
-                        NotificationSeverity.Error
-                    );
-                }
-                else
-                {
-                    Log.ExecSessionClosedByUser(_logger, Pod.Name, Pod.Namespace);
-                }
-
-                await Cluster.App.WindowManager.ActiveWindow.ShelfHost.CloseShelfItemAsync(this);
-            });
-        };
-
-        _ = Task.Run(
-            async () =>
-            {
-                _reader = new StreamReader(_session.Stream);
-
-                while (!_cts.IsCancellationRequested)
-                {
-                    try
-                    {
-                        var buff = new Memory<char>(new char[1024]);
-                        var chars = await _reader.ReadAsync(buff);
-                        if (chars > 0)
-                        {
-                            var text = buff.ToString();
-                            _lastLine = text;
-                            TextReceived?.Invoke(this, text);
-                        }
-                        else
-                        {
-                            await Task.Delay(500);
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Log.ExecSessionReadFailed(_logger, Pod.Name, Pod.Namespace, e);
-                    }
-                }
-
-                Log.ExecSessionReadLoopExited(_logger, Pod.Name, Pod.Namespace);
-            },
-            cancellationToken: _cts.Token
-        );
-
+            session.Dispose();
+            return;
+        }
+        _session = session;
+        Log.ExecSessionOpened(_logger, Pod.Name, Pod.Namespace);
+        _ = Task.Run(() => MonitorSessionAsync(session));
         _initialized.Set();
+    }
+
+    private async Task MonitorSessionAsync(PodExecSession session)
+    {
+        string? error;
+        try
+        {
+            var output = ReadOutputAsync(session.Stream);
+            await Task.WhenAll(session.Completion, output);
+            error = await session.Completion;
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (ObjectDisposedException) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            Log.ExecSessionReadFailed(_logger, Pod.Name, Pod.Namespace, ex);
+            if (_cts.IsCancellationRequested)
+            {
+                return;
+            }
+            error = "Unable to read the exec session status or output: " + ex.Message;
+        }
+
+        if (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await Cluster.App.DispatcherQueue.EnqueueAsync(async () =>
+        {
+            if (_cts.IsCancellationRequested)
+            {
+                return;
+            }
+            if (error is not null)
+            {
+                Log.ExecSessionClosedUnexpectedly(_logger, Pod.Name, Pod.Namespace, error);
+                Cluster.App.WindowManager.ActiveWindow.ShowMessage(
+                    "Exec session closed",
+                    error,
+                    NotificationSeverity.Error
+                );
+            }
+            else
+            {
+                Log.ExecSessionCompleted(_logger, Pod.Name, Pod.Namespace);
+            }
+
+            await Cluster.App.WindowManager.ActiveWindow.ShelfHost.CloseShelfItemAsync(this);
+        });
+    }
+
+    private async Task ReadOutputAsync(Stream stream)
+    {
+        using var reader = new StreamReader(stream);
+        var buffer = new char[1024];
+        while (true)
+        {
+            var count = await reader.ReadAsync(buffer.AsMemory(), _cts.Token);
+            if (count == 0)
+            {
+                break;
+            }
+            TextReceived?.Invoke(this, new string(buffer, 0, count));
+        }
+        Log.ExecSessionReadLoopExited(_logger, Pod.Name, Pod.Namespace);
     }
 
     public void Write(string text)
@@ -182,21 +194,21 @@ public partial class PodShellViewModel : ObservableObject, IShelfItem
         [LoggerMessage(
             EventId = 8004,
             Level = LogLevel.Warning,
-            Message = "Exec session closed unexpectedly for pod {PodName} in namespace {Namespace}, last output: {LastLine}"
+            Message = "Exec session failed for pod {PodName} in namespace {Namespace}: {Error}"
         )]
         public static partial void ExecSessionClosedUnexpectedly(
             ILogger logger,
             string podName,
             string? @namespace,
-            string? lastLine
+            string? error
         );
 
         [LoggerMessage(
             EventId = 8005,
             Level = LogLevel.Debug,
-            Message = "Exec session closed by user for pod {PodName} in namespace {Namespace}"
+            Message = "Exec session completed successfully for pod {PodName} in namespace {Namespace}"
         )]
-        public static partial void ExecSessionClosedByUser(
+        public static partial void ExecSessionCompleted(
             ILogger logger,
             string podName,
             string? @namespace

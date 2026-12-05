@@ -34,7 +34,6 @@
     <None Remove="Views\ResourceDetailsView.xaml" />
     <None Remove="Views\ResourceCreateView.xaml" />
     <None Remove="Views\ResourceEditView.xaml" />
-    <None Remove="Views\Resources\HelmReleaseResources.xaml" />
     <None Remove="Views\Resources\DynamicTableResources.xaml" />
     <None Remove="Views\SettingsView.xaml" />
     <None Remove="Views\TerminalView.xaml" />
@@ -200,11 +199,6 @@
     <None Update="Views\Resources\DynamicTableResources.xaml">
       <Generator>MSBuild:Compile</Generator>
     </None>
-  </ItemGroup>
-  <ItemGroup>
-    <Page Update="Views\Resources\HelmReleaseResources.xaml">
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
   </ItemGroup>
   <ItemGroup>
     <Page Update="Views\Controls\CommandSelector.xaml">

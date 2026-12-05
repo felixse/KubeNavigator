@@ -4,8 +4,8 @@ using KubeNavigator.ViewModels;
 using KubeNavigator.Views.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Tabular;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Controls.Tabular;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
@@ -15,7 +15,6 @@ public sealed partial class ItemListView : UserControl
 {
     public ListViewModel? ViewModel { get; set; }
 
-    private double _headerWidth;
     private ListViewModel? _selectionSource;
 
     public ItemListView()
@@ -59,12 +58,6 @@ public sealed partial class ItemListView : UserControl
         }
     }
 
-    private void HeaderContent_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        _headerWidth = e.NewSize.Width;
-        ApplyWidthToAllContainers();
-    }
-
     private void ItemsTableView_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
         var element = args.OriginalSource as DependencyObject;
@@ -72,7 +65,8 @@ public sealed partial class ItemListView : UserControl
         {
             if (element is FrameworkElement { DataContext: ISelectable item } target)
             {
-                var converter = (ListItemToMenuConverter)Application.Current.Resources["ListItemToMenuConverter"];
+                var converter = (ListItemToMenuConverter)
+                    Application.Current.Resources["ListItemToMenuConverter"];
                 var flyout = (MenuFlyout)converter.Convert(item, typeof(MenuFlyout), null!, null!);
                 if (args.TryGetPosition(target, out var position))
                 {
@@ -86,32 +80,6 @@ public sealed partial class ItemListView : UserControl
                 return;
             }
             element = VisualTreeHelper.GetParent(element);
-        }
-    }
-
-    private void ItemsListView_ContainerContentChanging(
-        ListViewBase sender,
-        ContainerContentChangingEventArgs args)
-    {
-        if (_headerWidth > 0)
-        {
-            args.ItemContainer.Width = _headerWidth;
-        }
-    }
-
-    private void ApplyWidthToAllContainers()
-    {
-        if (_headerWidth <= 0 || ItemsListView.Items is null)
-        {
-            return;
-        }
-
-        for (var i = 0; i < ItemsListView.Items.Count; i++)
-        {
-            if (ItemsListView.ContainerFromIndex(i) is ListViewItem container)
-            {
-                container.Width = _headerWidth;
-            }
         }
     }
 }

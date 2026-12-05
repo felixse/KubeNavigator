@@ -13,7 +13,6 @@
         <TabularControlsResources xmlns="using:Microsoft.UI.Xaml.Controls.Tabular" />
         <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Segmented/Segmented.xaml" />
         <local:ApplicationResources />
-        <resources:HelmReleaseResources />
         <resources:DynamicTableResources />
         <!--  Other merged dictionaries here  -->
       </ResourceDictionary.MergedDictionaries>

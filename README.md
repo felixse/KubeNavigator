@@ -107,8 +107,8 @@ dotnet publish -c Release -r win-x64 --self-contained
 - Navigate through resource types using the left sidebar
 - Click on any resource to view detailed information
 - Use namespace filters to narrow down results
-- Resource and Helm lists temporarily provide **TableView (experimental)** and **Community Toolkit** tabs for runtime comparison. Both use the same filters, detail selection, and bulk-delete checkboxes. The new table supports column sorting and resizing, including runtime CRD printer columns.
-- This evaluation build bundles Windows App SDK **2.7.1-experimental** using `WindowsAppSDKSelfContained` to work around the [Tabular framework-package resource lookup bug](https://github.com/microsoft/microsoft-ui-xaml/issues/12115). This increases deployment size but avoids requiring a separately installed Windows App SDK runtime. TableView is an experimental API, not a production-ready dependency; the Toolkit implementation remains available while it is evaluated.
+- Resource and Helm tables support column sorting and resizing, including runtime CRD printer columns.
+- The application bundles Windows App SDK **2.7.1-experimental** using `WindowsAppSDKSelfContained` to work around the [Tabular framework-package resource lookup bug](https://github.com/microsoft/microsoft-ui-xaml/issues/12115). This increases deployment size but avoids requiring a separately installed Windows App SDK runtime. TableView remains an experimental API.
 
 #### Working with Pods
 - **View Logs**: Click "Show Logs" on any pod to stream logs

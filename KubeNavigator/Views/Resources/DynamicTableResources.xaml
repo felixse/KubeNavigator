@@ -5,12 +5,6 @@
   xmlns:controls="using:KubeNavigator.Views.Controls"
   xmlns:views="using:KubeNavigator.Views"
 >
-  <DataTemplate x:Key="DynamicTableHeaderTemplate">
-    <views:DynamicTableHeaderControl />
-  </DataTemplate>
-  <DataTemplate x:Key="DynamicTableRowTemplate">
-    <views:DynamicTableRowControl />
-  </DataTemplate>
   <DataTemplate x:Key="ContainerStatusItemTemplate">
     <views:ContainerStatusView />
   </DataTemplate>

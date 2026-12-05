@@ -3,16 +3,12 @@
     x:Class="KubeNavigator.Views.ItemListView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:behaviors="using:CommunityToolkit.WinUI.Behaviors"
-    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:filters="using:KubeNavigator.ViewModels.Filters"
-    xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:tabular="using:Microsoft.UI.Xaml.Controls.Tabular"
     xmlns:tablecontrols="using:KubeNavigator.Views.Controls"
     xmlns:templateselectors="using:KubeNavigator.TemplateSelectors"
-    xmlns:viewmodels="using:KubeNavigator.ViewModels"
     x:Name="Root"
     mc:Ignorable="d">
     <UserControl.Resources>
@@ -31,8 +27,6 @@
                 </DataTemplate>
             </templateselectors:NamespaceFilterTemplateSelector.NamespaceTemplate>
         </templateselectors:NamespaceFilterTemplateSelector>
-        <templateselectors:TableTemplateSelector x:Key="TableTemplateSelector" />
-        <templateselectors:TableHeaderTemplateSelector x:Key="TableHeaderTemplateSelector" />
         <Style x:Key="ResourceTableStyle" TargetType="tabular:TableView">
             <Setter Property="IsTabStop" Value="False" />
             <Setter Property="TabNavigation" Value="Once" />
@@ -269,94 +263,58 @@
                     Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
         </Grid>
-        <TabView
+        <tabular:TableView
+            x:Name="ItemsTableView"
             Grid.Row="1"
-            IsAddTabButtonVisible="False"
-            TabWidthMode="SizeToContent">
-            <TabViewItem Header="TableView (experimental)" IsClosable="False">
-                <tabular:TableView
-                    x:Name="ItemsTableView"
-                    tablecontrols:TableColumns.ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
-                    tablecontrols:TableColumns.Source="{x:Bind ViewModel.TableColumns}"
-                    AutomationProperties.Name="{x:Bind ViewModel.Title}"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    ColumnHeaderStyle="{StaticResource ResourceTableColumnHeaderStyle}"
-                    ContextRequested="ItemsTableView_ContextRequested"
-                    CornerRadius="4"
-                    GridLinesVisibility="None"
-                    Loaded="ItemsTableView_Loaded"
-                    SelectionChanged="ItemsTableView_SelectionChanged"
-                    Style="{StaticResource ResourceTableStyle}"
-                    Unloaded="ItemsTableView_Unloaded">
-                    <tabular:TableView.Resources>
-                        <ResourceDictionary>
-                            <Thickness x:Key="TableViewCellPaddingMedium">8,4,8,4</Thickness>
-                            <Thickness x:Key="TableViewCellTextPaddingMedium">8,3,8,5</Thickness>
-                            <Thickness x:Key="TableViewHeaderCellPaddingMedium">0</Thickness>
-                            <Thickness x:Key="TableViewHeaderTextPaddingMedium">0</Thickness>
-                        </ResourceDictionary>
-                    </tabular:TableView.Resources>
-                    <tabular:TableViewTemplateColumn
-                        CanResize="False"
-                        CanSort="False"
-                        Header="{x:Bind ViewModel}"
-                        HeaderStyle="{StaticResource ResourceTableSelectionHeaderStyle}"
-                        IsReadOnly="True"
-                        Width="76">
-                        <tabular:TableViewTemplateColumn.HeaderTemplate>
-                            <DataTemplate>
-                                <CheckBox
-                                    MinWidth="0"
-                                    Margin="16,0,0,0"
-                                    AutomationProperties.Name="Select all visible items"
-                                    IsChecked="{Binding IsAllSelected, Mode=TwoWay}" />
-                            </DataTemplate>
-                        </tabular:TableViewTemplateColumn.HeaderTemplate>
-                        <tabular:TableViewTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <CheckBox
-                                    MinWidth="0"
-                                    Margin="16,0,0,0"
-                                    AutomationProperties.Name="Select item for bulk actions"
-                                    IsChecked="{Binding IsSelected, Mode=TwoWay}" />
-                            </DataTemplate>
-                        </tabular:TableViewTemplateColumn.CellTemplate>
-                    </tabular:TableViewTemplateColumn>
-                </tabular:TableView>
-            </TabViewItem>
-            <TabViewItem Header="Community Toolkit" IsClosable="False">
-                <ListView
-                    x:Name="ItemsListView"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    ContainerContentChanging="ItemsListView_ContainerContentChanging"
-                    CornerRadius="4"
-                    ItemTemplateSelector="{StaticResource TableTemplateSelector}"
-                    ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
-                    ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                    ScrollViewer.HorizontalScrollMode="Auto"
-                    SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}">
-                    <ListView.Header>
-                        <Border
-                            Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
-                            BorderBrush="{ThemeResource ControlElevationBorderBrush}"
-                            BorderThickness="0,0,0,1">
-                            <interactivity:Interaction.Behaviors>
-                                <behaviors:StickyHeaderBehavior />
-                            </interactivity:Interaction.Behaviors>
-                            <ContentControl
-                                x:Name="HeaderContent"
-                                Content="{x:Bind ViewModel}"
-                                ContentTemplateSelector="{StaticResource TableHeaderTemplateSelector}"
-                                SizeChanged="HeaderContent_SizeChanged" />
-                        </Border>
-                    </ListView.Header>
-                </ListView>
-            </TabViewItem>
-        </TabView>
+            tablecontrols:TableColumns.ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+            tablecontrols:TableColumns.Source="{x:Bind ViewModel.TableColumns}"
+            AutomationProperties.Name="{x:Bind ViewModel.Title}"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource ControlElevationBorderBrush}"
+            BorderThickness="1"
+            ColumnHeaderStyle="{StaticResource ResourceTableColumnHeaderStyle}"
+            ContextRequested="ItemsTableView_ContextRequested"
+            CornerRadius="4"
+            GridLinesVisibility="None"
+            Loaded="ItemsTableView_Loaded"
+            SelectionChanged="ItemsTableView_SelectionChanged"
+            Style="{StaticResource ResourceTableStyle}"
+            Unloaded="ItemsTableView_Unloaded">
+            <tabular:TableView.Resources>
+                <ResourceDictionary>
+                    <Thickness x:Key="TableViewCellPaddingMedium">8,4,8,4</Thickness>
+                    <Thickness x:Key="TableViewCellTextPaddingMedium">8,3,8,5</Thickness>
+                    <Thickness x:Key="TableViewHeaderCellPaddingMedium">0</Thickness>
+                    <Thickness x:Key="TableViewHeaderTextPaddingMedium">0</Thickness>
+                </ResourceDictionary>
+            </tabular:TableView.Resources>
+            <tabular:TableViewTemplateColumn
+                CanResize="False"
+                CanSort="False"
+                Header="{x:Bind ViewModel}"
+                HeaderStyle="{StaticResource ResourceTableSelectionHeaderStyle}"
+                IsReadOnly="True"
+                Width="76">
+                <tabular:TableViewTemplateColumn.HeaderTemplate>
+                    <DataTemplate>
+                        <CheckBox
+                            MinWidth="0"
+                            Margin="16,0,0,0"
+                            AutomationProperties.Name="Select all visible items"
+                            IsChecked="{Binding IsAllSelected, Mode=TwoWay}" />
+                    </DataTemplate>
+                </tabular:TableViewTemplateColumn.HeaderTemplate>
+                <tabular:TableViewTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                        <CheckBox
+                            MinWidth="0"
+                            Margin="16,0,0,0"
+                            AutomationProperties.Name="Select item for bulk actions"
+                            IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+                    </DataTemplate>
+                </tabular:TableViewTemplateColumn.CellTemplate>
+            </tabular:TableViewTemplateColumn>
+        </tabular:TableView>
         <ProgressRing Grid.Row="1" Visibility="{x:Bind ViewModel.Items, Mode=OneWay, Converter={StaticResource NullToVisibleConverter}}" />
     </Grid>
 </UserControl>

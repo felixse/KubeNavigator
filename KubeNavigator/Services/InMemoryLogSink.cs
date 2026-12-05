@@ -32,7 +32,7 @@ public class InMemoryLogSink : ILogEventSink
         LogReceived?.Invoke(this, logEvent);
     }
 
-    public IReadOnlyList<LogEvent> GetLogs()
+    public LogEvent[] GetLogs()
     {
         lock (_logEvents)
         {

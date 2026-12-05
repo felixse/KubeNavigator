@@ -85,7 +85,7 @@ public partial class SettingsViewModel : ObservableObject, INavigationTarget
     [RelayCommand]
     private async Task BrowseHelmPathAsync()
     {
-        var path = await _windowManager.ActiveWindow.PickFileAsync([".exe", "*"]);
+        var path = await _windowManager.ActiveWindow.PickFileAsync((string[])[".exe", "*"]);
         if (path is not null)
         {
             HelmPath = path;

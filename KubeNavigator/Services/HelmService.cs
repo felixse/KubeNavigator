@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using CliWrap;
@@ -12,8 +13,6 @@ using CliWrap.Buffered;
 using k8s.Models;
 using KubeNavigator.Models.Helm;
 using Microsoft.Extensions.Logging;
-using YamlDotNet.Core;
-using YamlDotNet.Serialization;
 
 namespace KubeNavigator.Services;
 
@@ -111,26 +110,21 @@ public partial class HelmService
         }
 
         // Merge chart defaults with user overrides (user wins).
-        var deserializer = YamlSerializerFactory.Deserializer;
-        var baseDictionary = deserializer.Deserialize<Dictionary<object, object>>(
-            new StringReader(chartRawText)
-        );
-        var overrideDictionary = deserializer.Deserialize<Dictionary<object, object>>(
-            new StringReader(configRawText)
-        );
+        var baseNode = JsonNode.Parse(chartRawText) as JsonObject;
+        var overrideNode = JsonNode.Parse(configRawText) as JsonObject;
 
-        if (baseDictionary is not null && overrideDictionary is not null)
+        if (baseNode is not null && overrideNode is not null)
         {
-            MergeDictionaries(baseDictionary, overrideDictionary);
+            MergeJsonObjects(baseNode, overrideNode);
         }
 
-        var merged = baseDictionary ?? overrideDictionary;
+        var merged = baseNode ?? overrideNode;
         if (merged is null)
         {
             return string.Empty;
         }
 
-        return YamlSerializerFactory.Serializer.Serialize(merged);
+        return YamlJsonConverter.JsonToYaml(merged.ToJsonString());
     }
 
     public record ManifestResource(string Kind, string Name, string? Namespace);
@@ -144,33 +138,44 @@ public partial class HelmService
             return resources;
         }
 
-        var deserializer = YamlSerializerFactory.Deserializer;
-        using var reader = new StringReader(release.Manifest);
-        var parser = new YamlDotNet.Core.Parser(reader);
-        parser.Consume<YamlDotNet.Core.Events.StreamStart>();
-
-        while (parser.TryConsume<YamlDotNet.Core.Events.DocumentStart>(out _))
+        foreach (var documentJson in YamlJsonConverter.YamlToJsonDocuments(release.Manifest))
         {
-            var doc = deserializer.Deserialize<Dictionary<object, object>>(parser);
-            parser.TryConsume<YamlDotNet.Core.Events.DocumentEnd>(out _);
-
-            if (doc is null)
+            using var document = JsonDocument.Parse(documentJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
                 continue;
             }
 
-            var kind = doc.TryGetValue("kind", out var k) ? k?.ToString() : null;
-            var name =
-                doc.TryGetValue("metadata", out var m)
-                && m is Dictionary<object, object> meta
-                && meta.TryGetValue("name", out var n)
-                    ? n?.ToString()
+            var root = document.RootElement;
+            var kind =
+                root.TryGetProperty("kind", out var kindElement)
+                && kindElement.ValueKind == JsonValueKind.String
+                    ? kindElement.GetString()
                     : null;
-            var ns =
-                m is Dictionary<object, object> meta2
-                && meta2.TryGetValue("namespace", out var nsVal)
-                    ? nsVal?.ToString()
-                    : null;
+
+            string? name = null;
+            string? ns = null;
+            if (
+                root.TryGetProperty("metadata", out var metadataElement)
+                && metadataElement.ValueKind == JsonValueKind.Object
+            )
+            {
+                if (
+                    metadataElement.TryGetProperty("name", out var nameElement)
+                    && nameElement.ValueKind == JsonValueKind.String
+                )
+                {
+                    name = nameElement.GetString();
+                }
+
+                if (
+                    metadataElement.TryGetProperty("namespace", out var namespaceElement)
+                    && namespaceElement.ValueKind == JsonValueKind.String
+                )
+                {
+                    ns = namespaceElement.GetString();
+                }
+            }
 
             if (kind is not null && name is not null)
             {
@@ -188,28 +193,23 @@ public partial class HelmService
             return string.Empty;
         }
 
-        var values = YamlSerializerFactory.Deserializer.Deserialize(new StringReader(json.GetRawText()));
-        return YamlSerializerFactory.Serializer.Serialize(values!);
+        return YamlJsonConverter.JsonToYaml(json.GetRawText());
     }
 
-    private static void MergeDictionaries(
-        Dictionary<object, object> target,
-        Dictionary<object, object> overrides
-    )
+    private static void MergeJsonObjects(JsonObject target, JsonObject overrides)
     {
         foreach (var (key, value) in overrides)
         {
             if (
-                value is Dictionary<object, object> overrideChild
-                && target.TryGetValue(key, out var existing)
-                && existing is Dictionary<object, object> existingChild
+                value is JsonObject overrideChild
+                && target[key] is JsonObject existingChild
             )
             {
-                MergeDictionaries(existingChild, overrideChild);
+                MergeJsonObjects(existingChild, overrideChild);
             }
             else
             {
-                target[key] = value;
+                target[key] = value?.DeepClone();
             }
         }
     }
@@ -229,7 +229,10 @@ public partial class HelmService
         try
         {
             var result = await Cli.Wrap(tool)
-                .WithArguments(["uninstall", releaseName, "--namespace", releaseNamespace, "--kube-context", kubeContext])
+                .WithArguments(
+                    (string[])
+                        ["uninstall", releaseName, "--namespace", releaseNamespace, "--kube-context", kubeContext]
+                )
                 .WithValidation(CommandResultValidation.None)
                 .ExecuteBufferedAsync(cancellationToken);
 

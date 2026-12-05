@@ -4,8 +4,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using k8s;
 using k8s.Models;
 using KubeNavigator.Models;
+using KubeNavigator.Services;
 using KubeNavigator.ViewModels.Details;
 using KubeNavigator.ViewModels.Shelf;
 using Microsoft.Extensions.Logging;
@@ -386,7 +388,9 @@ public partial class PodViewModel : KubernetesResourceViewModel
             {
                 Value =
                     Pod.Spec.Affinity != null
-                        ? YamlSerializerFactory.Serializer.Serialize(Pod.Spec.Affinity)
+                        ? YamlJsonConverter.JsonToYaml(
+                            KubernetesJson.Serialize(Pod.Spec.Affinity)
+                        )
                         : string.Empty,
                 IsReadOnly = true,
             },
@@ -403,7 +407,7 @@ public partial class PodViewModel : KubernetesResourceViewModel
                 {
                     if (v.Secret != null)
                     {
-                        return [v.Secret.SecretName];
+                        return (string?[])[v.Secret.SecretName];
                     }
 
                     if (v.Projected?.Sources != null)
@@ -413,7 +417,7 @@ public partial class PodViewModel : KubernetesResourceViewModel
 
                     if (v.Csi?.NodePublishSecretRef != null)
                     {
-                        return [v.Csi.NodePublishSecretRef.Name];
+                        return (string?[])[v.Csi.NodePublishSecretRef.Name];
                     }
 
                     return [];

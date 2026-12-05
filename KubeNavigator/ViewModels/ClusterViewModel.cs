@@ -384,7 +384,7 @@ public partial class ClusterViewModel : ObservableObject, IKubernetesResourceEve
 
     public async Task DeleteResourcesAsync(
         ResourceType resourceType,
-        IReadOnlyCollection<KubernetesResourceViewModel> resources
+        KubernetesResourceViewModel[] resources
     )
     {
         var confirmed =
@@ -398,12 +398,47 @@ public partial class ClusterViewModel : ObservableObject, IKubernetesResourceEve
             return;
         }
 
-        await Context.DeleteResourcesAsync(resourceType, resources.Select(r => r.Resource));
+        var resourceList = resources.ToArray();
+        var errors = (
+            await Context.DeleteResourcesAsync(resourceType, resourceList.Select(r => r.Resource))
+        )
+            .Select(error => error.ResourceName)
+            .ToHashSet();
+        var deletedResources = resourceList
+            .Where(resource => !errors.Contains(resource.Resource.Name()))
+            .ToArray();
+
+        var repository = await Context.GetResourceRepositoryAsync(resourceType);
+        foreach (var resource in deletedResources)
+        {
+            repository.Remove(resource.Resource.Name(), resource.Resource.Namespace());
+        }
+
+        await App.DispatcherQueue.EnqueueAsync(() =>
+        {
+            if (!_resources.TryGetValue(resourceType, out var collection))
+            {
+                return;
+            }
+
+            if (!_resourceIndex.TryGetValue(resourceType, out var index))
+            {
+                return;
+            }
+
+            foreach (var resource in deletedResources)
+            {
+                var key = (resource.Resource.Name(), resource.Resource.Namespace());
+                if (index.TryGetValue(key, out var viewModel))
+                {
+                    collection.Remove(viewModel);
+                    index.Remove(key);
+                }
+            }
+        });
     }
 
-    public async Task DeleteHelmReleasesAsync(
-        IReadOnlyCollection<HelmReleaseViewModel> helmReleases
-    )
+    public async Task DeleteHelmReleasesAsync(HelmReleaseViewModel[] helmReleases)
     {
         var helmPath = App.Settings.HelmPath;
 

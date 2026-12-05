@@ -31,6 +31,7 @@ public record NodeMetrics(
 
 public partial class KubernetesService
 {
+    private static bool _kubernetesJsonConfigured;
     private readonly ILogger<KubernetesService> _logger;
     private IKubernetes? _kubernetes;
     private readonly string _contextName;
@@ -66,15 +67,33 @@ public partial class KubernetesService
         var configContent = await File.ReadAllTextAsync(
             KubernetesClientConfiguration.KubeConfigDefaultLocation
         );
-        var config = KubernetesYaml.Deserialize<K8SConfiguration>(configContent);
+        var config = KubeConfigYaml.Deserialize(configContent);
         return config.Contexts.Select(c => c.Name).ToList();
     }
 
     public async Task InitializeAsync()
     {
         Log.CreatingKubernetesClient(_logger, _contextName);
-        var config = await KubernetesClientConfiguration.BuildConfigFromConfigFileAsync(
-            new FileInfo(KubernetesClientConfiguration.KubeConfigDefaultLocation),
+
+        if (!_kubernetesJsonConfigured)
+        {
+            KubernetesJson.AddJsonOptions(options =>
+            {
+                options.TypeInfoResolverChain.Insert(0, SerializerContext.Default);
+                options.Converters.Add(new ResourceQuantityJsonConverter());
+            });
+            _kubernetesJsonConfigured = true;
+        }
+
+        // Parse the kubeconfig ourselves (AOT-safe) instead of
+        // KubernetesClientConfiguration.BuildConfigFromConfigFileAsync, which internally
+        // relies on reflection-based YamlDotNet and is not Native AOT compatible.
+        var configContent = await File.ReadAllTextAsync(
+            KubernetesClientConfiguration.KubeConfigDefaultLocation
+        );
+        var k8sConfig = KubeConfigYaml.Deserialize(configContent);
+        var config = KubernetesClientConfiguration.BuildConfigFromConfigObject(
+            k8sConfig,
             _contextName
         );
         _kubernetes = new Kubernetes(config);
@@ -324,7 +343,7 @@ public partial class KubernetesService
             var webSocket = await _kubernetes.WebSocketNamespacedPodExecAsync(
                 pod.Name(),
                 pod.Namespace(),
-                ["sh", "-c", "clear; (bash || sh || echo 'no shell found')"],
+                (string[])["sh", "-c", "clear; (bash || sh || echo 'no shell found')"],
                 webSocketSubProtocol: WebSocketProtocol.V4BinaryWebsocketProtocol,
                 cancellationToken: cancellationToken
             );
@@ -356,7 +375,7 @@ public partial class KubernetesService
             var webSocket = await _kubernetes.WebSocketNamespacedPodPortForwardAsync(
                 resource.Name(),
                 resource.Namespace(),
-                [targetPort],
+                (int[])[targetPort],
                 cancellationToken: cancellationToken
             );
             Log.PodPortForwardOpened(
@@ -423,9 +442,7 @@ public partial class KubernetesService
                 json = jsonNode?.ToJsonString() ?? json;
             }
 
-            var deserializer = YamlSerializerFactory.Deserializer;
-            var resource = deserializer.Deserialize(new StringReader(json));
-            var yaml = YamlSerializerFactory.Serializer.Serialize(resource!);
+            var yaml = YamlJsonConverter.JsonToYaml(json);
 
             Log.ResourceYamlRetrieved(
                 _logger,
@@ -473,14 +490,9 @@ public partial class KubernetesService
                     ? $"{basePath}/namespaces/{resourceNamespace}/{resourceType.Plural}/{resourceNameFromYaml}"
                     : $"{basePath}/{resourceType.Plural}/{resourceNameFromYaml}";
 
-            // Convert both YAML versions to JSON
-            var deserializer = YamlSerializerFactory.Deserializer;
-
-            var originalObject = deserializer.Deserialize(new StringReader(originalYaml));
-            var originalJson = KubernetesJson.Serialize(originalObject);
-
-            var modifiedObject = deserializer.Deserialize(new StringReader(modifiedYaml));
-            var modifiedJson = KubernetesJson.Serialize(modifiedObject);
+            // Convert both YAML versions to JSON without reflection-based object construction.
+            var originalJson = YamlJsonConverter.YamlToJson(originalYaml);
+            var modifiedJson = YamlJsonConverter.YamlToJson(modifiedYaml);
 
             // Compute RFC 6902 JSON Patch between original and modified
             var patch = JsonDiffPatcher.Diff(
@@ -557,9 +569,7 @@ public partial class KubernetesService
         {
             Log.CreatingResourceFromYaml(_logger, resourceType.Plural, _contextName);
 
-            var deserializer = YamlSerializerFactory.Deserializer;
-            var yamlObject = deserializer.Deserialize(new StringReader(yaml));
-            var json = KubernetesJson.Serialize(yamlObject);
+            var json = YamlJsonConverter.YamlToJson(yaml);
 
             // When namespace-scoped, always resolve the namespace from the
             // YAML body so the URL is correct even when no explicit namespace
@@ -766,8 +776,9 @@ public partial class KubernetesService
     {
         try
         {
-            var resource = KubernetesYaml.Deserialize<GenericKubernetesObject>(yaml);
-            return resource.Name();
+            var document = JsonNode.Parse(YamlJsonConverter.YamlToJson(yaml));
+            var name = document?["metadata"]?["name"]?.GetValue<string>();
+            return string.IsNullOrWhiteSpace(name) ? "unknown" : name;
         }
         catch (Exception ex)
         {
@@ -780,8 +791,8 @@ public partial class KubernetesService
     {
         try
         {
-            var resource = KubernetesYaml.Deserialize<GenericKubernetesObject>(yaml);
-            return resource.Namespace();
+            var document = JsonNode.Parse(YamlJsonConverter.YamlToJson(yaml));
+            return document?["metadata"]?["namespace"]?.GetValue<string>();
         }
         catch (Exception ex)
         {

@@ -91,9 +91,8 @@ public partial class HelmReleaseViewModel : ObservableObject, ISelectable, IDeta
                             : new TextContent { Value = r.Name };
 
                         return hasNamespace
-                            ? (IEnumerable<ITableCellContent>)
-                                [nameCell, (TextContent)(r.Namespace ?? "")]
-                            : [nameCell];
+                            ? (ITableCellContent[])[nameCell, (TextContent)(r.Namespace ?? "")]
+                            : (ITableCellContent[])[nameCell];
                     });
 
                 return new FullWidthRow

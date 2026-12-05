@@ -111,7 +111,7 @@ public partial class PodLogsViewModel : ObservableObject, IShelfItem
     {
         var path = await Cluster.App.WindowManager.ActiveWindow.SaveFileAsync(
             $"{Pod.Name}.log",
-            [".log", ".txt"]
+            (string[])[".log", ".txt"]
         );
         if (path != null)
         {

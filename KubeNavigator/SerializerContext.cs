@@ -1,4 +1,6 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using KubeNavigator.Models;
 using KubeNavigator.Models.Helm;
 using KubeNavigator.Models.TerminalMessages;
@@ -14,5 +16,8 @@ namespace KubeNavigator;
 [JsonSerializable(typeof(IncomingMessage))]
 [JsonSerializable(typeof(OutgoingMessage))]
 [JsonSerializable(typeof(TerminalSize))]
+[JsonSerializable(typeof(Dictionary<string, JsonElement>))]
+[JsonSerializable(typeof(GenericKubernetesObject))]
+[JsonSerializable(typeof(GenericKubernetesItems<GenericKubernetesObject>))]
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNameCaseInsensitive = true)]
 internal sealed partial class SerializerContext : JsonSerializerContext { }

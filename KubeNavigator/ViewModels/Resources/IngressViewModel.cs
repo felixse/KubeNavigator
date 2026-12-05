@@ -62,7 +62,7 @@ public partial class IngressViewModel : KubernetesResourceViewModel
                     var scheme = tlsHosts.Contains(host) ? "https" : "http";
                     var paths = r.Http?.Paths;
                     if (paths is not { Count: > 0 })
-                        return [$"{scheme}://{host}/"];
+                        return (string[])[$"{scheme}://{host}/"];
 
                     return paths.Select(p =>
                     {

@@ -26,6 +26,7 @@ public partial class EditKubernetesResourceViewModel : ObservableObject, IShelfI
 
     public Func<string>? TextRetriever { get; set; }
 
+    public event EventHandler<string>? ContentUpdated;
     public event EventHandler? Closed;
 
     public async Task<string> LoadResourceBodyAsync()
@@ -76,6 +77,7 @@ public partial class EditKubernetesResourceViewModel : ObservableObject, IShelfI
                         ? Resource.Resource.Metadata.NamespaceProperty
                         : null
                 );
+                ContentUpdated?.Invoke(this, _originalYaml);
 
                 Resource.Cluster.App.WindowManager.ActiveWindow.ShowMessage(
                     "Success",

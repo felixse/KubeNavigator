@@ -8,7 +8,8 @@
     <Platforms>x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <PublishProfile>win-$(Platform).pubxml</PublishProfile>
-    <PublishAot>false</PublishAot>
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
     <UseWinUI>true</UseWinUI>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <WinUISDKReferences>false</WinUISDKReferences>
@@ -64,33 +65,15 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CliWrap" Version="3.10.5" />
-    <PackageReference
-      Include="CommunityToolkit.Labs.WinUI.Controls.DataTable"
-      Version="0.1.261205-build.2762"
-    />
-    <PackageReference
-      Include="CommunityToolkit.Labs.WinUI.Controls.MarkdownTextBlock"
-      Version="0.1.261205-build.2762"
-    />
+    <PackageReference Include="CommunityToolkit.Labs.WinUI.Controls.DataTable" Version="0.1.261205-build.2762" />
+    <PackageReference Include="CommunityToolkit.Labs.WinUI.Controls.MarkdownTextBlock" Version="0.1.261205-build.2762" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="CommunityToolkit.WinUI.Behaviors" Version="8.3.261203" />
     <PackageReference Include="CommunityToolkit.WinUI.Collections" Version="8.3.261203" />
-    <PackageReference
-      Include="CommunityToolkit.WinUI.Controls.HeaderedControls"
-      Version="8.3.261203"
-    />
-    <PackageReference
-      Include="CommunityToolkit.WinUI.Controls.Primitives"
-      Version="8.3.261203"
-    />
-    <PackageReference
-      Include="CommunityToolkit.WinUI.Controls.Segmented"
-      Version="8.3.261203"
-    />
-    <PackageReference
-      Include="CommunityToolkit.WinUI.Controls.SettingsControls"
-      Version="8.3.261203"
-    />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.HeaderedControls" Version="8.3.261203" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.3.261203" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.3.261203" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261203" />
     <PackageReference Include="CommunityToolkit.WinUI.Converters" Version="8.3.261203" />
     <PackageReference Include="CommunityToolkit.WinUI.Media" Version="8.3.261203" />
     <PackageReference Include="FuseSharp" Version="1.4.0" />
@@ -102,6 +85,7 @@
     <PackageReference Include="Serilog.Extensions.Logging" Version="11.0.1" />
     <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageReference Include="SystemTextJson.JsonDiffPatch" Version="2.0.0" />
+    <PackageReference Include="Vecc.YamlDotNet.Analyzers.StaticGenerator" Version="18.1.0" />
     <PackageReference Include="WinUIEdit" Version="0.0.5-prerelease" />
     <PackageReference Include="WinUIEx" Version="2.9.3" />
   </ItemGroup>
@@ -258,7 +242,8 @@
   <!-- Publish Properties -->
   <PropertyGroup>
     <PublishReadyToRun>False</PublishReadyToRun>
-    <PublishTrimmed>False</PublishTrimmed>
+    <PublishTrimmed>True</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
     <GenerateAppInstallerFile>False</GenerateAppInstallerFile>
     <AppxPackageSigningEnabled>True</AppxPackageSigningEnabled>
     <PackageCertificateKeyFile>KubeNavigator_TemporaryKey.pfx</PackageCertificateKeyFile>

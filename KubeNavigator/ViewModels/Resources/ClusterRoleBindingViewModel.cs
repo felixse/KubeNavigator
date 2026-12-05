@@ -162,7 +162,7 @@ public partial class ClusterRoleBindingViewModel : KubernetesResourceViewModel
         return rows;
     }
 
-    private IEnumerable<IEnumerable<ITableCellContent>> GetReferenceRows()
+    private List<IEnumerable<ITableCellContent>> GetReferenceRows()
     {
         var roleRef = Binding.RoleRef;
         if (roleRef is null)

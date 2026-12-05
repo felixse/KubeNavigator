@@ -17,6 +17,7 @@ public sealed partial class ResourceEditView : UserControl, IShelfItemView
     {
         ViewModel = viewModel;
         ViewModel.TextRetriever = () => Editor.Editor.GetText(long.MaxValue);
+        ViewModel.ContentUpdated += OnContentUpdated;
         this.InitializeComponent();
 
         KeyboardAccelerators.Add(new KeyboardAccelerator
@@ -146,6 +147,12 @@ public sealed partial class ResourceEditView : UserControl, IShelfItemView
         {
             editor.SetSel(pos, pos + query.Length);
         }
+    }
+
+    private void OnContentUpdated(object? sender, string content)
+    {
+        Editor.Editor.SetText(content);
+        Editor.Focus(FocusState.Programmatic);
     }
 
     public async Task LoadContentAsync()

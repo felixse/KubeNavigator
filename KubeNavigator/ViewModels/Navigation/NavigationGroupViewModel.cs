@@ -10,7 +10,7 @@ public partial class NavigationGroupViewModel : ObservableObject
     public NavigationGroupViewModel(
         string name,
         INavigationGroupIcon icon,
-        IEnumerable<INavigationTarget> resources
+        INavigationTarget[] resources
     )
     {
         Name = name;

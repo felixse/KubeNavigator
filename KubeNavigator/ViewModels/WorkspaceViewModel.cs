@@ -133,7 +133,10 @@ public partial class WorkspaceViewModel : ObservableObject, IShelfHost
 
         HelmReleasesViews = new AdvancedCollectionView(Cluster.HelmReleases);
         HelmReleasesViews.SortDescriptions.Add(
-            new SortDescription(nameof(HelmReleaseViewModel.Name), SortDirection.Ascending)
+            new SortDescription<HelmReleaseViewModel>(
+                nameof(HelmReleaseViewModel.Name),
+                SortDirection.Ascending
+            )
         );
 
         NavigationGroups.Clear();
@@ -429,7 +432,7 @@ public partial class WorkspaceViewModel : ObservableObject, IShelfHost
             .SelectMany(item =>
                 item is CustomResourceGroupViewModel crg
                     ? crg.Resources.Cast<INavigationTarget>()
-                    : [item]
+                    : (INavigationTarget[])[item]
             )
             .ToList();
 
@@ -487,7 +490,7 @@ public partial class WorkspaceViewModel : ObservableObject, IShelfHost
                 .SelectMany(item =>
                     item is CustomResourceGroupViewModel crg
                         ? crg.Resources.Cast<INavigationTarget>()
-                        : [item]
+                        : (INavigationTarget[])[item]
                 )
                 .OfType<KubernetesResourceTypeListViewModel>()
                 .Select(x => new ViewResourceAppCommand(x.ResourceType, this))

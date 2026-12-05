@@ -38,7 +38,7 @@ namespace KubeNavigator.ViewModels.AppCommands
                 .SelectMany(item =>
                     item is CustomResourceGroupViewModel crg
                         ? crg.Resources.Cast<INavigationTarget>()
-                        : [item]
+                        : (INavigationTarget[])[item]
                 )
                 .FirstOrDefault(x =>
                     x is KubernetesResourceTypeListViewModel resourceTypeList

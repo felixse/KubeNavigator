@@ -68,7 +68,7 @@ public partial class KubernetesResourceRepository<T> : IKubernetesResourceReposi
             return (IReadOnlyCollection<TItem>)(IReadOnlyCollection<T>)_resources.Values;
         }
 
-        return [.. _resources.Values.Cast<TItem>()];
+        return (TItem[])[.. _resources.Values.Cast<TItem>()];
     }
 
     public async Task StartAsync()
@@ -111,6 +111,11 @@ public partial class KubernetesResourceRepository<T> : IKubernetesResourceReposi
         {
             StopWatcher();
         }
+    }
+
+    public void Remove(string name, string? @namespace)
+    {
+        _resources.Remove((name, @namespace));
     }
 
     private async Task ConnectWatcherAsync(CancellationToken cancellationToken)

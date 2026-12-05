@@ -172,7 +172,7 @@ public partial class RoleBindingViewModel : KubernetesResourceViewModel
         return rows;
     }
 
-    private IEnumerable<IEnumerable<ITableCellContent>> GetReferenceRows()
+    private List<IEnumerable<ITableCellContent>> GetReferenceRows()
     {
         var roleRef = RoleBinding.RoleRef;
         if (roleRef is null)

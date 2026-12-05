@@ -16,5 +16,7 @@ public interface IKubernetesResourceRepository
 
     void RemoveSubscriber(IKubernetesResourceEventSubscriber subscriber);
 
+    void Remove(string name, string? @namespace);
+
     Task StartAsync();
 }

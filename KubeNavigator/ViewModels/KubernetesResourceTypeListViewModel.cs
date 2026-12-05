@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
 using System.Threading.Tasks;
@@ -51,8 +52,9 @@ public partial class KubernetesResourceTypeListViewModel : ListViewModel
         )).ToArray();
     }
 
-    public async Task ActivateAsync()
+    public async Task<bool> ActivateAsync()
     {
+        var loaded = false;
         await Workspace.Window.App.DispatcherQueue.EnqueueAsync(async () =>
         {
             DetachFromCollection();
@@ -81,8 +83,23 @@ public partial class KubernetesResourceTypeListViewModel : ListViewModel
                     || resource.Name.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
             }
 
-            var collection = await Cluster.GetResourcesAsync(ResourceType);
-            Items = new AdvancedCollectionView(collection) { Filter = filter };
+            try
+            {
+                var collection = await Cluster.GetResourcesAsync(ResourceType);
+                Items = new AdvancedCollectionView(collection) { Filter = filter };
+            }
+            catch (Exception ex)
+            {
+                Items = new AdvancedCollectionView(
+                    new ObservableCollection<KubernetesResourceViewModel>()
+                );
+                Workspace.Window.ShowMessage(
+                    "Unable to load resources",
+                    $"Failed to load {ResourceType.PluralDisplayName}: {ex.Message}",
+                    NotificationSeverity.Error
+                );
+                return;
+            }
 
             foreach (var item in Items.Cast<KubernetesResourceViewModel>())
             {
@@ -103,13 +120,17 @@ public partial class KubernetesResourceTypeListViewModel : ListViewModel
                 }
             };
             _sourceCollection.CollectionChanged += _collectionChangedHandler;
+            loaded = true;
         });
+        return loaded;
     }
 
     public override async Task OnNavigatedTo()
     {
-        await ActivateAsync();
-        await Cluster.WatchResource(ResourceType);
+        if (await ActivateAsync())
+        {
+            await Cluster.WatchResource(ResourceType);
+        }
     }
 
     public override async Task OnNavigatedFrom()

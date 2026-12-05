@@ -6,7 +6,7 @@ namespace KubeNavigator.ViewModels.Details;
 
 public partial class TableContent : ObservableObject, IDetailsContent
 {
-    public required IEnumerable<string> Columns { get; init; }
+    public required string[] Columns { get; init; }
 
     public required IEnumerable<IEnumerable<ITableCellContent>> Rows { get; init; }
 

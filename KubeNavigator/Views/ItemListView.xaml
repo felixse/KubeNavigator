@@ -9,6 +9,7 @@
     xmlns:tabular="using:Microsoft.UI.Xaml.Controls.Tabular"
     xmlns:tablecontrols="using:KubeNavigator.Views.Controls"
     xmlns:templateselectors="using:KubeNavigator.TemplateSelectors"
+    xmlns:viewmodels="using:KubeNavigator.ViewModels"
     x:Name="Root"
     mc:Ignorable="d">
     <UserControl.Resources>
@@ -296,21 +297,21 @@
                 IsReadOnly="True"
                 Width="76">
                 <tabular:TableViewTemplateColumn.HeaderTemplate>
-                    <DataTemplate>
+                    <DataTemplate x:DataType="viewmodels:ListViewModel">
                         <CheckBox
                             MinWidth="0"
                             Margin="16,0,0,0"
                             AutomationProperties.Name="Select all visible items"
-                            IsChecked="{Binding IsAllSelected, Mode=TwoWay}" />
+                            IsChecked="{x:Bind IsAllSelected, Mode=TwoWay}" />
                     </DataTemplate>
                 </tabular:TableViewTemplateColumn.HeaderTemplate>
                 <tabular:TableViewTemplateColumn.CellTemplate>
-                    <DataTemplate>
+                    <DataTemplate x:DataType="viewmodels:ISelectable">
                         <CheckBox
                             MinWidth="0"
                             Margin="16,0,0,0"
                             AutomationProperties.Name="Select item for bulk actions"
-                            IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+                            IsChecked="{x:Bind IsSelected, Mode=TwoWay}" />
                     </DataTemplate>
                 </tabular:TableViewTemplateColumn.CellTemplate>
             </tabular:TableViewTemplateColumn>

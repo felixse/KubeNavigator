@@ -180,7 +180,7 @@ public partial class App : Application, IWindowManager
         try
         {
             await Cli.Wrap(tool)
-                .WithArguments(["version", "--client"])
+                .WithArguments((string[])["version", "--client"])
                 .WithValidation(CommandResultValidation.None)
                 .ExecuteAsync();
             sw.Stop();

@@ -119,7 +119,7 @@ public partial class WindowViewModel : ObservableObject, IWindow
                 .SelectMany(item =>
                     item is CustomResourceGroupViewModel crg
                         ? crg.Resources.Cast<INavigationTarget>()
-                        : [item]
+                        : (INavigationTarget[])[item]
                 )
                 .FirstOrDefault(r =>
                     r is KubernetesResourceTypeListViewModel rl

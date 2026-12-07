@@ -29,6 +29,7 @@ public partial class ClusterViewModel : ObservableObject, IKubernetesResourceEve
     > _resourceIndex = [];
 
     private readonly ILogger<ClusterViewModel> _logger;
+    private int _resourceSessionVersion;
 
     [ObservableProperty]
     public partial ClusterStatus Status { get; private set; } =
@@ -96,43 +97,44 @@ public partial class ClusterViewModel : ObservableObject, IKubernetesResourceEve
 
     private async void Context_StatusChanged(object? sender, ClusterStatus e)
     {
-        Status = e;
-
-        if (e.Status == ConnectionStatus.Connected)
+        var version = e.Status == ConnectionStatus.Disconnected
+            ? Interlocked.Increment(ref _resourceSessionVersion)
+            : Volatile.Read(ref _resourceSessionVersion);
+        try
         {
-            var namespaces = await Context.GetResourceRepositoryAsync(ResourceType.Namespace);
-            namespaces.AddSubscriber(this);
-
-            foreach (var ns in namespaces.GetItems<V1Namespace>())
+            await App.DispatcherQueue.EnqueueAsync(() =>
             {
-                NamespaceFilters.Add(new NamespaceFilter { Name = ns.Name() });
-            }
+                if (e.Status != ConnectionStatus.Disconnected
+                    && version != Volatile.Read(ref _resourceSessionVersion))
+                    return;
+                Status = e;
+                if (e.Status != ConnectionStatus.Disconnected)
+                    return;
 
-            var secrets = await Context.GetResourceRepositoryAsync(ResourceType.Secret);
-            secrets.AddSubscriber(this);
+                foreach (var collection in _resources.Values)
+                    collection.Clear();
+                _resources.Clear();
+                _resourceIndex.Clear();
+                NamespaceFilters.Clear();
+                NamespaceFilters.Add(new AllNamespacesFilter());
+                HelmReleases.Clear();
+                _helmIndex.Clear();
+            });
 
-            foreach (
-                var secret in secrets
-                    .GetItems<V1Secret>()
-                    .Where(s => s.Type == "helm.sh/release.v1")
-            )
+            if (e.Status == ConnectionStatus.Connected
+                && version == Volatile.Read(ref _resourceSessionVersion))
             {
-                var helmRelease = App.HelmService.ParseReleaseFromSecret(secret);
-                if (helmRelease == null)
-                    continue;
-
-                var helmKey = (helmRelease.Name, helmRelease.Namespace);
-                if (_helmIndex.TryGetValue(helmKey, out var existing))
-                {
-                    existing.Revisions.Add(helmRelease);
-                }
-                else
-                {
-                    var vm = new HelmReleaseViewModel(helmRelease, this);
-                    HelmReleases.Add(vm);
-                    _helmIndex[helmKey] = vm;
-                }
+                await GetResourcesAsync(ResourceType.Namespace);
+                if (version == Volatile.Read(ref _resourceSessionVersion))
+                    await GetResourcesAsync(ResourceType.Secret);
             }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Log.StatusUpdateFailed(_logger, Name, ex);
         }
     }
 
@@ -192,63 +194,32 @@ public partial class ClusterViewModel : ObservableObject, IKubernetesResourceEve
         ResourceType resourceType
     )
     {
-        if (
-            !_resources.TryGetValue(
-                resourceType,
-                out ObservableCollection<KubernetesResourceViewModel>? value
-            )
-        )
+        var version = Volatile.Read(ref _resourceSessionVersion);
+        var repository = await Context.GetResourceRepositoryAsync(resourceType);
+        ObservableCollection<KubernetesResourceViewModel>? value = null;
+        await App.DispatcherQueue.EnqueueAsync(() =>
         {
-            var repository = await Context.GetResourceRepositoryAsync(resourceType);
-            var collection = new ObservableCollection<KubernetesResourceViewModel>(
-                CreateResourceViewModelCollection(repository, resourceType)
-            );
-            value = collection;
-            if (!_resources.TryAdd(resourceType, value))
-            {
-                return _resources[resourceType];
-            }
+            if (version != Volatile.Read(ref _resourceSessionVersion))
+                throw new OperationCanceledException();
+            if (_resources.TryGetValue(resourceType, out value))
+                return;
 
+            var snapshot = repository.Subscribe<IKubernetesObject<V1ObjectMeta>>(
+                new SessionSubscriber(this, version)
+            );
+            value = [];
+            _resources[resourceType] = value;
             var index = new Dictionary<(string Name, string? Namespace), KubernetesResourceViewModel>();
-            foreach (var vm in value)
-            {
-                index[(vm.Name, vm.Resource.Namespace())] = vm;
-            }
             _resourceIndex[resourceType] = index;
-        }
-        return value;
+            foreach (var resource in snapshot)
+                ApplyResourceEvent(KubernetesResourceEvent.Added, resourceType, resource, value, index);
+        });
+        return value!;
     }
 
     public async Task WatchResource(ResourceType resourceType)
     {
-        if (resourceType == ResourceType.Namespace || resourceType == ResourceType.Secret)
-        {
-            return;
-        }
-
-        var repository = await Context.GetResourceRepositoryAsync(resourceType);
-        repository.AddSubscriber(this);
-    }
-
-    public async Task StopWatchResource(ResourceType resourceType)
-    {
-        if (resourceType == ResourceType.Namespace || resourceType == ResourceType.Secret)
-        {
-            return;
-        }
-
-        var repository = await Context.GetResourceRepositoryAsync(resourceType);
-        repository.RemoveSubscriber(this);
-    }
-
-    private IEnumerable<KubernetesResourceViewModel> CreateResourceViewModelCollection(
-        IKubernetesResourceRepository resourceRepository,
-        ResourceType resourceType
-    )
-    {
-        return resourceRepository
-            .GetItems<IKubernetesObject<V1ObjectMeta>>()
-            .Select(r => CreateResourceViewModel(r, resourceType));
+        await GetResourcesAsync(resourceType);
     }
 
     private KubernetesResourceViewModel CreateResourceViewModel(
@@ -470,152 +441,152 @@ public partial class ClusterViewModel : ObservableObject, IKubernetesResourceEve
         );
     }
 
-    public async Task OnResourceEvent(
+    private sealed class SessionSubscriber(ClusterViewModel owner, int version)
+        : IKubernetesResourceEventSubscriber
+    {
+        public Task OnResourceEvent(
+            KubernetesResourceEvent resourceEvent,
+            ResourceType resourceType,
+            IKubernetesObject<V1ObjectMeta> resource
+        ) => owner.OnResourceEvent(resourceEvent, resourceType, resource, version);
+    }
+
+    public Task OnResourceEvent(
         KubernetesResourceEvent resourceEvent,
         ResourceType resourceType,
         IKubernetesObject<V1ObjectMeta> resource
+    ) => OnResourceEvent(resourceEvent, resourceType, resource, Volatile.Read(ref _resourceSessionVersion));
+
+    private Task OnResourceEvent(
+        KubernetesResourceEvent resourceEvent,
+        ResourceType resourceType,
+        IKubernetesObject<V1ObjectMeta> resource,
+        int version
     )
     {
-        var collection = await GetResourcesAsync(resourceType);
-
-        if (!_resourceIndex.TryGetValue(resourceType, out var index))
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!App.DispatcherQueue.TryEnqueue(() =>
         {
-            index = [];
-            _resourceIndex[resourceType] = index;
-        }
+            try
+            {
+                if (version == Volatile.Read(ref _resourceSessionVersion)
+                    && _resources.TryGetValue(resourceType, out var collection)
+                    && _resourceIndex.TryGetValue(resourceType, out var index))
+                    ApplyResourceEvent(resourceEvent, resourceType, resource, collection, index);
+                completion.SetResult();
+            }
+            catch (Exception ex)
+            {
+                completion.SetException(ex);
+            }
+        }))
+            completion.SetException(new InvalidOperationException("Unable to enqueue resource event."));
+        return completion.Task;
+    }
 
-        await App.DispatcherQueue.EnqueueAsync(() =>
+    private void ApplyResourceEvent(
+        KubernetesResourceEvent resourceEvent,
+        ResourceType resourceType,
+        IKubernetesObject<V1ObjectMeta> resource,
+        ObservableCollection<KubernetesResourceViewModel> collection,
+        Dictionary<(string Name, string? Namespace), KubernetesResourceViewModel> index
+    )
+    {
+        var key = (resource.Name(), resource.Namespace());
+        index.TryGetValue(key, out var existing);
+        var previous = existing?.Resource;
+
+        if (resourceEvent is KubernetesResourceEvent.Added or KubernetesResourceEvent.Modified)
         {
-            var key = (resource.Name(), resource.Namespace());
-
-            if (resourceEvent == KubernetesResourceEvent.Added)
+            if (existing != null)
+                existing.Resource = resource;
+            else
             {
                 var vm = CreateResourceViewModel(resource, resourceType);
                 collection.Add(vm);
                 index[key] = vm;
             }
-            else if (resourceEvent == KubernetesResourceEvent.Modified)
+        }
+        else if (resourceEvent == KubernetesResourceEvent.Deleted && existing != null)
+        {
+            collection.Remove(existing);
+            index.Remove(key);
+        }
+
+        if (resourceType == ResourceType.Namespace && resource is V1Namespace @namespace)
+        {
+            if (resourceEvent is KubernetesResourceEvent.Added or KubernetesResourceEvent.Modified)
             {
-                if (index.TryGetValue(key, out var existing))
-                {
-                    existing.Resource = resource;
-                }
+                if (!NamespaceFilters.OfType<NamespaceFilter>().Any(n => n.Name == @namespace.Metadata.Name))
+                    NamespaceFilters.Add(new NamespaceFilter { Name = @namespace.Metadata.Name });
             }
             else if (resourceEvent == KubernetesResourceEvent.Deleted)
             {
-                if (index.TryGetValue(key, out var existing))
-                {
-                    collection.Remove(existing);
-                    index.Remove(key);
-                }
+                var filter = NamespaceFilters.OfType<NamespaceFilter>()
+                    .FirstOrDefault(n => n.Name == @namespace.Metadata.Name);
+                if (filter != null)
+                    NamespaceFilters.Remove(filter);
             }
+            else
+                Log.UnhandledNamespaceEvent(_logger, Name, resourceEvent.ToString());
+        }
+        else if (resourceType == ResourceType.Secret)
+        {
+            var oldSecret = previous as V1Secret;
+            var oldRelease = oldSecret?.Type == "helm.sh/release.v1"
+                ? App.HelmService.ParseReleaseFromSecret(oldSecret)
+                : null;
+            var newSecret = resource as V1Secret;
+            var release = resourceEvent != KubernetesResourceEvent.Deleted
+                && newSecret?.Type == "helm.sh/release.v1"
+                ? App.HelmService.ParseReleaseFromSecret(newSecret)
+                : null;
+            if (oldRelease != null && (release == null || oldRelease.Name != release.Name
+                || oldRelease.Namespace != release.Namespace || oldRelease.Version != release.Version))
+                RemoveHelmSecret(oldSecret!);
+            else if (oldRelease == null && resourceEvent == KubernetesResourceEvent.Deleted
+                && newSecret?.Type == "helm.sh/release.v1")
+                RemoveHelmSecret(newSecret);
 
-            if (resourceType == ResourceType.Namespace && resource is V1Namespace @namespace)
+            if (release != null)
             {
-                if (resourceEvent == KubernetesResourceEvent.Added)
+                var helmKey = (release.Name, release.Namespace);
+                if (_helmIndex.TryGetValue(helmKey, out var helm))
                 {
-                    NamespaceFilters.Add(new NamespaceFilter { Name = @namespace.Metadata.Name });
-                }
-                else if (resourceEvent == KubernetesResourceEvent.Deleted)
-                {
-                    var existing = NamespaceFilters.FirstOrDefault(n =>
-                        n is NamespaceFilter nf && nf.Name == @namespace.Metadata.Name
-                    );
-                    if (existing != null)
-                    {
-                        NamespaceFilters.Remove(existing);
-                    }
+                    var revision = helm.Revisions.FirstOrDefault(r => r.Version == release.Version);
+                    if (revision == null)
+                        helm.Revisions.Add(release);
+                    else
+                        helm.Revisions[helm.Revisions.IndexOf(revision)] = release;
                 }
                 else
                 {
-                    Log.UnhandledNamespaceEvent(_logger, Name, resourceEvent.ToString());
+                    var vm = new HelmReleaseViewModel(release, this);
+                    HelmReleases.Add(vm);
+                    _helmIndex[helmKey] = vm;
                 }
             }
-            else if (
-                resourceType == ResourceType.Secret
-                && resource is V1Secret secret
-                && secret.Type == "helm.sh/release.v1"
-            )
-            {
-                if (resourceEvent == KubernetesResourceEvent.Added)
-                {
-                    var helmRelease = App.HelmService.ParseReleaseFromSecret(secret);
-                    if (helmRelease == null)
-                        return;
+        }
+    }
 
-                    var helmKey = (helmRelease.Name, helmRelease.Namespace);
-                    if (_helmIndex.TryGetValue(helmKey, out var existing))
-                    {
-                        existing.Revisions.Add(helmRelease);
-                    }
-                    else
-                    {
-                        var vm = new HelmReleaseViewModel(helmRelease, this);
-                        HelmReleases.Add(vm);
-                        _helmIndex[helmKey] = vm;
-                    }
-                }
-                else if (resourceEvent == KubernetesResourceEvent.Deleted)
-                {
-                    var helmRelease = App.HelmService.ParseReleaseFromSecret(secret);
-                    if (helmRelease == null)
-                        return;
-
-                    var helmKey = (helmRelease.Name, helmRelease.Namespace);
-                    if (_helmIndex.TryGetValue(helmKey, out var existingHelmRelease))
-                    {
-                        var existingRevision = existingHelmRelease.Revisions.FirstOrDefault(r =>
-                            r.Version == helmRelease.Version
-                        );
-                        if (existingRevision != null)
-                        {
-                            if (existingHelmRelease.Revisions.Count == 1)
-                            {
-                                HelmReleases.Remove(existingHelmRelease);
-                                _helmIndex.Remove(helmKey);
-                            }
-                            else
-                            {
-                                existingHelmRelease.Revisions.Remove(existingRevision);
-                            }
-                        }
-                    }
-                }
-                else if (resourceEvent == KubernetesResourceEvent.Modified)
-                {
-                    var helmRelease = App.HelmService.ParseReleaseFromSecret(secret);
-                    if (helmRelease == null)
-                        return;
-
-                    var helmKey = (helmRelease.Name, helmRelease.Namespace);
-                    if (_helmIndex.TryGetValue(helmKey, out var existing))
-                    {
-                        var existingRevision = existing.Revisions.FirstOrDefault(r =>
-                            r.Version == helmRelease.Version
-                        );
-                        if (existingRevision != null)
-                        {
-                            var revIndex = existing.Revisions.IndexOf(existingRevision);
-                            existing.Revisions[revIndex] = helmRelease;
-                        }
-                        else
-                        {
-                            existing.Revisions.Add(helmRelease);
-                        }
-                    }
-                    else
-                    {
-                        var vm = new HelmReleaseViewModel(helmRelease, this);
-                        HelmReleases.Add(vm);
-                        _helmIndex[helmKey] = vm;
-                    }
-                }
-                else
-                {
-                    Log.UnhandledSecretEvent(_logger, Name, resourceEvent.ToString());
-                }
-            }
-        });
+    private void RemoveHelmSecret(V1Secret secret)
+    {
+        var release = App.HelmService.ParseReleaseFromSecret(secret);
+        if (release == null)
+            return;
+        var key = (release.Name, release.Namespace);
+        if (!_helmIndex.TryGetValue(key, out var helm))
+            return;
+        var revision = helm.Revisions.FirstOrDefault(r => r.Version == release.Version);
+        if (revision == null)
+            return;
+        if (helm.Revisions.Count == 1)
+        {
+            HelmReleases.Remove(helm);
+            _helmIndex.Remove(key);
+        }
+        else
+            helm.Revisions.Remove(revision);
     }
 
     private void OnPodMetricsUpdated(object? sender, EventArgs e)
@@ -654,6 +625,13 @@ public partial class ClusterViewModel : ObservableObject, IKubernetesResourceEve
 
     private static partial class Log
     {
+        [LoggerMessage(
+            EventId = 10003,
+            Level = LogLevel.Error,
+            Message = "Failed to update status for cluster {ClusterName}"
+        )]
+        public static partial void StatusUpdateFailed(ILogger logger, string clusterName, Exception exception);
+
         [LoggerMessage(
             EventId = 10001,
             Level = LogLevel.Warning,

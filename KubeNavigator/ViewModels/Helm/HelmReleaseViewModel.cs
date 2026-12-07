@@ -35,7 +35,12 @@ public partial class HelmReleaseViewModel : ObservableObject, ISelectable, IDeta
 
     public ObservableCollection<HelmRelease> Revisions { get; } = [];
 
-    public List<ItemCommand> Commands { get; } = [];
+    private List<ItemCommand>? _commands;
+
+    public List<ItemCommand> Commands => _commands ??=
+    [
+        new ItemCommand { Name = "Delete", Symbol = "Delete", Command = DeleteCommand },
+    ];
 
     public ClusterViewModel Cluster { get; }
 
@@ -50,14 +55,6 @@ public partial class HelmReleaseViewModel : ObservableObject, ISelectable, IDeta
         Cluster = cluster;
         Revisions.CollectionChanged += (_, _) => OnPropertyChanged(string.Empty);
         Revisions.Add(helmRelease);
-        Commands.Add(
-            new ItemCommand
-            {
-                Name = "Delete",
-                Symbol = "Delete",
-                Command = DeleteCommand,
-            }
-        );
     }
 
     public event EventHandler? DetailsRefreshRequested;

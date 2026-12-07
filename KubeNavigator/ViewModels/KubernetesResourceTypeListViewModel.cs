@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
-using System.Collections.Specialized;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -25,8 +24,8 @@ public partial class KubernetesResourceTypeListViewModel : ListViewModel
 
     public override IReadOnlyList<Tables.TableColumnViewModel> TableColumns { get; }
 
-    private INotifyCollectionChanged? _sourceCollection;
-    private NotifyCollectionChangedEventHandler? _collectionChangedHandler;
+    private PropertyChangedCollectionSubscription<KubernetesResourceViewModel>? _selectionSubscription;
+    private int _activationVersion;
 
     public KubernetesResourceTypeListViewModel(
         WorkspaceViewModel workspace,
@@ -54,9 +53,14 @@ public partial class KubernetesResourceTypeListViewModel : ListViewModel
 
     public async Task<bool> ActivateAsync()
     {
+        var version = ++_activationVersion;
         var loaded = false;
         await Workspace.Window.App.DispatcherQueue.EnqueueAsync(async () =>
         {
+            if (version != _activationVersion)
+            {
+                return;
+            }
             DetachFromCollection();
 
             bool filter(object x)
@@ -86,10 +90,21 @@ public partial class KubernetesResourceTypeListViewModel : ListViewModel
             try
             {
                 var collection = await Cluster.GetResourcesAsync(ResourceType);
+                if (version != _activationVersion)
+                {
+                    return;
+                }
                 Items = new AdvancedCollectionView(collection) { Filter = filter };
+                _selectionSubscription = new PropertyChangedCollectionSubscription<KubernetesResourceViewModel>(
+                    collection, ResourceViewModel_PropertyChanged
+                );
             }
             catch (Exception ex)
             {
+                if (version != _activationVersion)
+                {
+                    return;
+                }
                 Items = new AdvancedCollectionView(
                     new ObservableCollection<KubernetesResourceViewModel>()
                 );
@@ -101,25 +116,6 @@ public partial class KubernetesResourceTypeListViewModel : ListViewModel
                 return;
             }
 
-            foreach (var item in Items.Cast<KubernetesResourceViewModel>())
-            {
-                item.PropertyChanged += ResourceViewModel_PropertyChanged;
-            }
-
-            _sourceCollection = (INotifyCollectionChanged)Items.SourceCollection;
-            _collectionChangedHandler = (s, e) =>
-            {
-                foreach (var oldItem in e.OldItems?.Cast<KubernetesResourceViewModel>() ?? [])
-                {
-                    oldItem.PropertyChanged -= ResourceViewModel_PropertyChanged;
-                }
-
-                foreach (var newItem in e.NewItems?.Cast<KubernetesResourceViewModel>() ?? [])
-                {
-                    newItem.PropertyChanged += ResourceViewModel_PropertyChanged;
-                }
-            };
-            _sourceCollection.CollectionChanged += _collectionChangedHandler;
             loaded = true;
         });
         return loaded;
@@ -133,29 +129,18 @@ public partial class KubernetesResourceTypeListViewModel : ListViewModel
         }
     }
 
-    public override async Task OnNavigatedFrom()
+    public override Task OnNavigatedFrom()
     {
-        await Cluster.StopWatchResource(ResourceType);
+        ++_activationVersion;
         DetachFromCollection();
+        return Task.CompletedTask;
     }
 
     private void DetachFromCollection()
     {
-        if (_sourceCollection != null && _collectionChangedHandler != null)
-        {
-            _sourceCollection.CollectionChanged -= _collectionChangedHandler;
-        }
-        _sourceCollection = null;
-        _collectionChangedHandler = null;
-
-        if (Items != null)
-        {
-            foreach (var item in Items.Cast<KubernetesResourceViewModel>())
-            {
-                item.PropertyChanged -= ResourceViewModel_PropertyChanged;
-            }
-            Items = null;
-        }
+        _selectionSubscription?.Dispose();
+        _selectionSubscription = null;
+        Items = null;
     }
 
     private void ResourceViewModel_PropertyChanged(

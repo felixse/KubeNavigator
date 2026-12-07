@@ -22,27 +22,21 @@ public partial class PodViewModel : KubernetesResourceViewModel
         : base(resource, ResourceType.Pod, cluster)
     {
         _logger = cluster.App.LoggingService.LoggerFactory.CreateLogger<PodViewModel>();
-
-        Commands.Insert(
-            0,
-            new ItemCommand
-            {
-                Name = "Show Logs",
-                Symbol = "List",
-                Command = ShowLogsCommand,
-            }
-        );
-        Commands.Insert(
-            1,
-            new ItemCommand
-            {
-                Name = "Open Shell",
-                Symbol = "Play",
-                Command = OpenShellCommand,
-            }
-        );
-
         PropertyChanged += OnPropertyChanged;
+    }
+
+    protected override List<ItemCommand> CreateCommands()
+    {
+        var commands = base.CreateCommands();
+        commands.Insert(
+            0,
+            new ItemCommand { Name = "Show Logs", Symbol = "List", Command = ShowLogsCommand }
+        );
+        commands.Insert(
+            1,
+            new ItemCommand { Name = "Open Shell", Symbol = "Play", Command = OpenShellCommand }
+        );
+        return commands;
     }
 
     [RelayCommand]

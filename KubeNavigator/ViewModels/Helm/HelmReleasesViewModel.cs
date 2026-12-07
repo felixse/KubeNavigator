@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.WinUI;
@@ -12,6 +11,10 @@ namespace KubeNavigator.ViewModels.Helm;
 public partial class HelmReleasesViewModel : ListViewModel
 {
     public override IReadOnlyList<Tables.TableColumnViewModel> TableColumns => ReleaseColumns;
+
+    private readonly ClusterViewModel _cluster;
+    private PropertyChangedCollectionSubscription<HelmReleaseViewModel>? _selectionSubscription;
+    private int _activationVersion;
 
     private static readonly Tables.TableColumnViewModel[] ReleaseColumns =
     [
@@ -32,13 +35,26 @@ public partial class HelmReleasesViewModel : ListViewModel
             isNamespaceScoped: true,
             cluster.NamespaceFilters,
             additionalFilters: []
-        ) { }
+        )
+    {
+        _cluster = cluster;
+    }
 
     public async Task ActivateAsync()
     {
-        await Workspace.Window.App.DispatcherQueue.EnqueueAsync(async () =>
+        var version = ++_activationVersion;
+        await Workspace.Window.App.DispatcherQueue.EnqueueAsync(() =>
         {
+            if (version != _activationVersion)
+            {
+                return;
+            }
+            _selectionSubscription?.Dispose();
             Items = Workspace.HelmReleasesViews;
+            if (Items is null)
+            {
+                return;
+            }
             Items.Filter = x =>
             {
                 var resource = (HelmReleaseViewModel)x;
@@ -59,23 +75,9 @@ public partial class HelmReleasesViewModel : ListViewModel
                     || resource.Name.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
             };
 
-            foreach (var item in Items.Cast<HelmReleaseViewModel>())
-            {
-                item.PropertyChanged += ResourceViewModel_PropertyChanged;
-            }
-
-            ((INotifyCollectionChanged)Items.SourceCollection).CollectionChanged += (s, e) =>
-            {
-                foreach (var oldItem in e.OldItems?.Cast<HelmReleaseViewModel>() ?? [])
-                {
-                    oldItem.PropertyChanged -= ResourceViewModel_PropertyChanged;
-                }
-
-                foreach (var newItem in e.NewItems?.Cast<HelmReleaseViewModel>() ?? [])
-                {
-                    newItem.PropertyChanged += ResourceViewModel_PropertyChanged;
-                }
-            };
+            _selectionSubscription = new PropertyChangedCollectionSubscription<HelmReleaseViewModel>(
+                _cluster.HelmReleases, ResourceViewModel_PropertyChanged
+            );
         });
     }
 
@@ -101,13 +103,14 @@ public partial class HelmReleasesViewModel : ListViewModel
         );
     }
 
-    public override Task OnNavigatedTo()
-    {
-        return Task.CompletedTask;
-    }
+    public override Task OnNavigatedTo() => ActivateAsync();
 
     public override Task OnNavigatedFrom()
     {
+        ++_activationVersion;
+        _selectionSubscription?.Dispose();
+        _selectionSubscription = null;
+        Items = null;
         return Task.CompletedTask;
     }
 }

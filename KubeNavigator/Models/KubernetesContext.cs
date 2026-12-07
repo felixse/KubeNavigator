@@ -39,6 +39,9 @@ public partial class KubernetesContext
     private readonly ILogger<KubernetesContext> _logger;
     private readonly ILoggerFactory _loggerFactory;
     private readonly Dictionary<ResourceType, IKubernetesResourceRepository> _repositories = [];
+    private readonly object _repositoryGate = new();
+    private CancellationTokenSource _repositorySession = new();
+    private bool _repositoriesEnabled;
 
     private CancellationTokenSource? _metricsPollingCts;
     private volatile IReadOnlyDictionary<(string Namespace, string Name), ResourceUsage> _podMetrics =
@@ -54,7 +57,11 @@ public partial class KubernetesContext
 
     public ClusterStatus Status
     {
-        get => _status;
+        get
+        {
+            lock (_repositoryGate)
+                return _status;
+        }
         private set
         {
             _status = value;
@@ -77,7 +84,8 @@ public partial class KubernetesContext
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
-        try
+        CancellationTokenSource session;
+        lock (_repositoryGate)
         {
             if (Status is { Status: ConnectionStatus.Connected or ConnectionStatus.Connecting })
             {
@@ -85,42 +93,70 @@ public partial class KubernetesContext
                 return;
             }
 
+            session = _repositorySession;
             Log.Connecting(_logger, Name);
             Status = new ClusterStatus { Status = ConnectionStatus.Connecting };
+            if (session != _repositorySession)
+                return;
+        }
 
+        try
+        {
             await _kubernetesService.InitializeAsync();
             cancellationToken.ThrowIfCancellationRequested();
             var connected = await _kubernetesService.TestConnectionAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            lock (_repositoryGate)
+            {
+                if (session != _repositorySession)
+                    return;
 
-            if (connected)
-            {
-                Log.Connected(_logger, Name);
-                Status = new ClusterStatus { Status = ConnectionStatus.Connected };
-                StartMetricsPolling();
-            }
-            else
-            {
-                Log.ConnectionTestFailed(_logger, Name);
-                Status = new ClusterStatus
+                if (connected)
                 {
-                    Status = ConnectionStatus.Error,
-                    ErrorMessage = "Connection test failed",
-                };
+                    Log.Connected(_logger, Name);
+                    _repositoriesEnabled = true;
+                    Status = new ClusterStatus { Status = ConnectionStatus.Connected };
+                    if (session == _repositorySession)
+                        StartMetricsPolling();
+                }
+                else
+                {
+                    Log.ConnectionTestFailed(_logger, Name);
+                    Status = new ClusterStatus
+                    {
+                        Status = ConnectionStatus.Error,
+                        ErrorMessage = "Connection test failed",
+                    };
+                }
             }
         }
         catch (OperationCanceledException)
         {
-            Status = new ClusterStatus { Status = ConnectionStatus.Disconnected };
+            lock (_repositoryGate)
+            {
+                if (session != _repositorySession)
+                    return;
+                _repositoriesEnabled = false;
+                StopMetricsPolling();
+                Status = new ClusterStatus { Status = ConnectionStatus.Disconnected };
+            }
             throw;
         }
         catch (Exception e)
         {
-            Log.ConnectFailed(_logger, Name, e);
-            Status = new ClusterStatus
+            lock (_repositoryGate)
             {
-                Status = ConnectionStatus.Error,
-                ErrorMessage = e.Message,
-            };
+                if (session != _repositorySession)
+                    return;
+                _repositoriesEnabled = false;
+                StopMetricsPolling();
+                Log.ConnectFailed(_logger, Name, e);
+                Status = new ClusterStatus
+                {
+                    Status = ConnectionStatus.Error,
+                    ErrorMessage = e.Message,
+                };
+            }
             throw; // todo catch and handle
         }
     }
@@ -128,17 +164,53 @@ public partial class KubernetesContext
     public void Disconnect()
     {
         Log.Disconnecting(_logger, Name);
-        StopMetricsPolling();
-        _repositories.Clear();
-        Status = new ClusterStatus { Status = ConnectionStatus.Disconnected };
+        CancellationTokenSource? session = null;
+        IKubernetesResourceRepository[] repositories = [];
+        try
+        {
+            lock (_repositoryGate)
+            {
+                StopMetricsPolling();
+                _repositoriesEnabled = false;
+                session = _repositorySession;
+                _repositorySession = new CancellationTokenSource();
+                repositories = _repositories.Values.ToArray();
+                _repositories.Clear();
+                Status = new ClusterStatus { Status = ConnectionStatus.Disconnected };
+            }
+        }
+        finally
+        {
+            session?.Cancel();
+            foreach (var repository in repositories)
+                repository.Stop();
+            session?.Dispose();
+        }
     }
 
     public async Task<IKubernetesResourceRepository> GetResourceRepositoryAsync(
         ResourceType resourceType
     )
     {
-        using var @lock = await _lock.LockAsync();
-        if (!_repositories.TryGetValue(resourceType, out IKubernetesResourceRepository? repository))
+        CancellationTokenSource session;
+        CancellationToken token;
+        lock (_repositoryGate)
+        {
+            if (!_repositoriesEnabled)
+                throw new OperationCanceledException("The cluster is disconnected.");
+            session = _repositorySession;
+            token = session.Token;
+        }
+        using var @lock = await _lock.LockAsync(token);
+        IKubernetesResourceRepository? repository;
+        lock (_repositoryGate)
+        {
+            if (session != _repositorySession)
+                throw new OperationCanceledException(token);
+            token.ThrowIfCancellationRequested();
+            _repositories.TryGetValue(resourceType, out repository);
+        }
+        if (repository == null)
         {
             Log.CreatingResourceRepository(_logger, resourceType.Plural, Name);
             repository = (resourceType.Group, resourceType.Version, resourceType.Plural) switch
@@ -410,8 +482,33 @@ public partial class KubernetesContext
                     _loggerFactory
                 ),
             };
-            await repository.StartAsync();
-            _repositories[resourceType] = repository;
+            lock (_repositoryGate)
+            {
+                if (session != _repositorySession)
+                    throw new OperationCanceledException(token);
+                token.ThrowIfCancellationRequested();
+                _repositories[resourceType] = repository;
+            }
+            try
+            {
+                await repository.StartAsync(token);
+                lock (_repositoryGate)
+                {
+                    if (session != _repositorySession)
+                        throw new OperationCanceledException(token);
+                    token.ThrowIfCancellationRequested();
+                }
+            }
+            catch
+            {
+                lock (_repositoryGate)
+                {
+                    if (_repositories.TryGetValue(resourceType, out var current) && current == repository)
+                        _repositories.Remove(resourceType);
+                }
+                repository.Stop();
+                throw;
+            }
             Log.ResourceRepositoryCreated(_logger, resourceType.Plural, Name);
         }
         return repository;

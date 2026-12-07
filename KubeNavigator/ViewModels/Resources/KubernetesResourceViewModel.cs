@@ -60,7 +60,15 @@ public partial class KubernetesResourceViewModel : ObservableObject, ISelectable
 
     public string PanelSubtitle => ResourceType.SingularDisplayName;
 
-    public List<ItemCommand> Commands { get; } = [];
+    private List<ItemCommand>? _commands;
+
+    public List<ItemCommand> Commands => _commands ??= CreateCommands();
+
+    protected virtual List<ItemCommand> CreateCommands() =>
+    [
+        new ItemCommand { Name = "Edit", Symbol = "Edit", Command = EditCommand },
+        new ItemCommand { Name = "Delete", Symbol = "Delete", Command = DeleteCommand },
+    ];
 
     public KubernetesResourceViewModel(
         IKubernetesObject<V1ObjectMeta> resource,
@@ -68,22 +76,6 @@ public partial class KubernetesResourceViewModel : ObservableObject, ISelectable
         ClusterViewModel cluster
     )
     {
-        Commands.Add(
-            new ItemCommand
-            {
-                Name = "Edit",
-                Symbol = "Edit",
-                Command = EditCommand,
-            }
-        );
-        Commands.Add(
-            new ItemCommand
-            {
-                Name = "Delete",
-                Symbol = "Delete",
-                Command = DeleteCommand,
-            }
-        );
         Cluster = cluster;
         Resource = resource;
         ResourceType = resourceType;

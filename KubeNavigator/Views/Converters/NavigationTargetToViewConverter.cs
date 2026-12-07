@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using KubeNavigator.ViewModels;
 using KubeNavigator.ViewModels.Helm;
 using KubeNavigator.ViewModels.Navigation;
@@ -21,7 +20,6 @@ public partial class NavigationTargetToViewConverter : IValueConverter
         {
             if (!_views.TryGetValue(resourceTypeList, out UserControl? view))
             {
-                Task.Run(async () => await resourceTypeList.ActivateAsync());
                 view = new ItemListView { ViewModel = resourceTypeList };
                 _views.Add(resourceTypeList, view);
             }
@@ -44,7 +42,6 @@ public partial class NavigationTargetToViewConverter : IValueConverter
         {
             if (!_views.TryGetValue(helmReleases, out UserControl? view))
             {
-                Task.Run(async () => await helmReleases.ActivateAsync());
                 view = new ItemListView { ViewModel = helmReleases };
                 _views.Add(helmReleases, view);
             }
@@ -58,7 +55,6 @@ public partial class NavigationTargetToViewConverter : IValueConverter
         {
             if (!_views.TryGetValue(clusterOverview, out UserControl? view))
             {
-                Task.Run(async () => await clusterOverview.ActivateAsync());
                 view = new ClusterOverview { ViewModel = clusterOverview };
                 _views.Add(clusterOverview, view);
             }

@@ -70,9 +70,8 @@ public partial class HelmReleaseViewModel : ObservableObject, ISelectable, IDeta
 
     public Task<List<IDetailsSection>> CreateDetailsAsync()
     {
-        var values = Cluster.App.HelmService.GetValuesYaml(HelmRelease);
-        var computedValues = Cluster.App.HelmService.GetComputedValuesYaml(HelmRelease);
-        var resources = Cluster.App.HelmService.ParseManifestResources(HelmRelease);
+        var release = HelmRelease;
+        var resources = Cluster.App.HelmService.ParseManifestResources(release);
 
         var resourceRows = resources
             .GroupBy(r => r.Kind)
@@ -142,26 +141,26 @@ public partial class HelmReleaseViewModel : ObservableObject, ISelectable, IDeta
                 [
                     new SegmentedRow
                     {
-                        Segments = new Dictionary<string, List<IDetailsRow>>
+                        Segments = new Dictionary<string, Func<List<IDetailsRow>>>
                         {
-                            ["User supplied"] =
+                            ["User supplied"] = () =>
                             [
                                 new FullWidthRow
                                 {
                                     Content = new EditorContent
                                     {
-                                        Value = values,
+                                        Value = Cluster.App.HelmService.GetValuesYaml(release),
                                         IsReadOnly = false,
                                     },
                                 },
                             ],
-                            ["Computed"] =
+                            ["Computed"] = () =>
                             [
                                 new FullWidthRow
                                 {
                                     Content = new EditorContent
                                     {
-                                        Value = computedValues,
+                                        Value = Cluster.App.HelmService.GetComputedValuesYaml(release),
                                         IsReadOnly = false,
                                     },
                                 },

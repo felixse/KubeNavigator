@@ -1,19 +1,22 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace KubeNavigator.ViewModels.Details;
 
-public class SegmentedRowItem(string label, List<IDetailsRow> rows)
+public class SegmentedRowItem(string label, Func<List<IDetailsRow>> createRows)
 {
+    private readonly Lazy<List<IDetailsRow>> _rows = new(createRows);
+
     public string Label { get; } = label;
 
-    public List<IDetailsRow> Rows { get; } = rows;
+    public List<IDetailsRow> Rows => _rows.Value;
 }
 
 public partial class SegmentedRow : ObservableObject, IDetailsRow
 {
-    public required Dictionary<string, List<IDetailsRow>> Segments
+    public required Dictionary<string, Func<List<IDetailsRow>>> Segments
     {
         get;
         set

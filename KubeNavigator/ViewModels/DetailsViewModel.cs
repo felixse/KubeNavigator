@@ -9,9 +9,11 @@ using DetailsTypes = KubeNavigator.ViewModels.Details;
 
 namespace KubeNavigator.ViewModels;
 
-public partial class DetailsViewModel : ObservableObject
+public partial class DetailsViewModel : ObservableObject, IDisposable
 {
     private readonly Action? onClose;
+    private bool _disposed;
+    private int _updateVersion;
 
     [ObservableProperty]
     public partial List<DetailsTypes.IDetailsSection> Details { get; private set; } = [];
@@ -50,6 +52,11 @@ public partial class DetailsViewModel : ObservableObject
         }
 
         var resource = await Cluster.GetResourceAsync(link.ResourceType, link.ResourceName);
+
+        if (_disposed)
+        {
+            return;
+        }
 
         if (resource != null)
         {
@@ -102,12 +109,28 @@ public partial class DetailsViewModel : ObservableObject
 
     private async Task UpdateDetailsAsync()
     {
-        Details = await SelectedItem.CreateDetailsAsync();
+        var version = ++_updateVersion;
+        var details = await SelectedItem.CreateDetailsAsync();
+        if (!_disposed && version == _updateVersion)
+        {
+            Details = details;
+        }
     }
 
     public void Close()
     {
         onClose?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        UnsubscribeFromDetailsRefresh(SelectedItem);
     }
 }
 

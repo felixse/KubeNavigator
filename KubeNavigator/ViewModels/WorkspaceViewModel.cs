@@ -34,6 +34,11 @@ public partial class WorkspaceViewModel : ObservableObject, IShelfHost
     [ObservableProperty]
     public partial DetailsViewModel? Details { get; private set; }
 
+    partial void OnDetailsChanged(DetailsViewModel? oldValue, DetailsViewModel? newValue)
+    {
+        oldValue?.Dispose();
+    }
+
     [ObservableProperty]
     public partial string? CommandText { get; set; }
 
@@ -690,6 +695,7 @@ public partial class WorkspaceViewModel : ObservableObject, IShelfHost
         _customResourceDefinitions?.CollectionChanged -=
             OnCustomResourceDefinitionsCollectionChanged;
         ShelfItems.CollectionChanged -= OnShelfItemsCollectionChanged;
+        Details = null;
 
         Window.Workspaces.Remove(this);
         Closed?.Invoke(this, EventArgs.Empty);

@@ -236,6 +236,12 @@ public partial class App : Application, IWindowManager
             window.Activated -= OnWindowActivated;
             _windows.Remove(window);
 
+            if (window is DetailWindow detailWindow)
+            {
+                detailWindow.ViewModel.Details.Dispose();
+                detailWindow.ViewModel.App.DetailWindowViewModels.Remove(detailWindow.ViewModel);
+            }
+
             if (window.Content is FrameworkElement content)
             {
                 _themeManager?.UnregisterThemeTarget(content);

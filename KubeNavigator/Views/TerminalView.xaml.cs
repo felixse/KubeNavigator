@@ -1,25 +1,28 @@
 using System;
-using System.Text.Json;
-using CommunityToolkit.WinUI;
+using System.Collections.Generic;
+using System.Text;
+using DrawingColor = System.Drawing.Color;
 using KubeNavigator.Models;
 using KubeNavigator.Models.TerminalMessages;
+using KubeNavigator.NativeTerminal;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.Web.WebView2.Core;
-using Windows.ApplicationModel.DataTransfer;
-using Windows.System;
-using Windows.UI;
 
 namespace KubeNavigator.Views;
 
 public sealed partial class TerminalView : UserControl
 {
-    private bool _initialized;
+    private readonly object _outputLock = new();
+    private readonly Queue<string> _pendingOutput = new();
+    private int _pendingOutputLength;
+    private bool _outputFlushQueued;
+    private string? _activeSearchText;
+    private NativeTerminalConnection? _nativeConnection;
+    private TerminalControl? _nativeTerminal;
 
     public TerminalView()
     {
-        this.InitializeComponent();
+        InitializeComponent();
     }
 
     public event EventHandler? OnInitialized;
@@ -43,172 +46,243 @@ public sealed partial class TerminalView : UserControl
 
     public void Write(string text)
     {
-        DispatcherQueue.EnqueueAsync(() =>
+        if (string.IsNullOrEmpty(text))
         {
-            var message = new OutputReceived { Data = text };
-            SendMessage(message);
-        });
+            return;
+        }
+
+        lock (_outputLock)
+        {
+            _pendingOutput.Enqueue(text);
+            _pendingOutputLength += text.Length;
+
+            if (_outputFlushQueued)
+            {
+                return;
+            }
+
+            _outputFlushQueued = true;
+        }
+
+        DispatcherQueue.TryEnqueue(FlushPendingOutput);
+    }
+
+    private void FlushPendingOutput()
+    {
+        const int maxBatchLength = 64 * 1024;
+        var batch = new StringBuilder(Math.Min(maxBatchLength, _pendingOutputLength));
+
+        lock (_outputLock)
+        {
+            while (_pendingOutput.Count > 0 && batch.Length < maxBatchLength)
+            {
+                var next = _pendingOutput.Dequeue();
+                batch.Append(next);
+                _pendingOutputLength -= next.Length;
+            }
+        }
+
+        _nativeConnection?.WriteOutput(batch.ToString());
+        if (!string.IsNullOrEmpty(_activeSearchText))
+        {
+            _nativeTerminal?.Search(_activeSearchText, executeSearch: false, goForward: true);
+        }
+
+        lock (_outputLock)
+        {
+            if (_pendingOutputLength == 0)
+            {
+                _outputFlushQueued = false;
+                return;
+            }
+        }
+
+        DispatcherQueue.TryEnqueue(FlushPendingOutput);
     }
 
     public void Clear()
     {
-        DispatcherQueue.EnqueueAsync(() =>
+        _activeSearchText = null;
+        DispatcherQueue.TryEnqueue(() =>
         {
-            var message = new ClearRequested();
-            SendMessage(message);
+            _nativeTerminal?.ClearSearch();
+            _nativeConnection?.WriteOutput("\x1b[H\x1b[2J\x1b[3J");
         });
     }
 
     public void Search(string? text)
     {
-        DispatcherQueue.EnqueueAsync(() =>
+        if (_nativeTerminal is null)
         {
-            var message = new SearchTextChanged { Text = text ?? string.Empty, Incremental = true };
-            SendMessage(message);
-        });
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            _activeSearchText = null;
+            _nativeTerminal.ClearSearch();
+            return;
+        }
+
+        _activeSearchText = text;
+        _nativeTerminal.Search(text, executeSearch: false, goForward: true);
     }
 
     public void SearchNext(string? text)
     {
-        DispatcherQueue.EnqueueAsync(() =>
+        if (!string.IsNullOrWhiteSpace(text))
         {
-            var message = new SearchTextChanged { Text = text ?? string.Empty };
-            SendMessage(message);
-        });
+            _activeSearchText = text;
+            _nativeTerminal?.Search(text, executeSearch: true, goForward: true);
+        }
     }
 
     public void SearchPrevious(string? text)
     {
-        DispatcherQueue.EnqueueAsync(() =>
+        if (!string.IsNullOrWhiteSpace(text))
         {
-            var message = new SearchTextChanged
-            {
-                Text = text ?? string.Empty,
-                FindPrevious = true,
-            };
-            SendMessage(message);
-        });
+            _activeSearchText = text;
+            _nativeTerminal?.Search(text, executeSearch: true, goForward: false);
+        }
     }
 
     public void SendMessage(OutgoingMessage message)
     {
-        if (WebView?.CoreWebView2 != null)
+        if (message is InitializeTerminal initialize)
         {
-            WebView.CoreWebView2.PostWebMessageAsJson(
-                JsonSerializer.Serialize(message, SerializerContext.Default.OutgoingMessage)
-            );
+            if (_nativeConnection is not null)
+            {
+                _nativeConnection.IsReadOnly = initialize.ReadOnly;
+            }
+            ApplyNativeTheme(initialize.Theme);
+        }
+        else if (message is ThemeChanged themeChanged)
+        {
+            ApplyNativeTheme(themeChanged.Theme);
         }
     }
 
     public void Close()
     {
-        WebView.Close();
+        if (_nativeTerminal is not null)
+        {
+            _nativeTerminal.Connection = null!;
+        }
+        _nativeConnection?.Close();
+        _nativeConnection = null;
     }
 
-    private async void UserControl_Loaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    private void UserControl_Loaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
-        if (_initialized)
+        if (_nativeTerminal is null)
+        {
+            InitializeNativeTerminal();
+        }
+        else
+        {
+            _nativeTerminal.Visibility = Visibility.Visible;
+        }
+
+        if (!IsReadOnly)
+        {
+            DispatcherQueue.TryEnqueue(FocusTerminal);
+        }
+    }
+
+    private void UserControl_Unloaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (_nativeTerminal is not null)
+        {
+            _nativeTerminal.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void InitializeNativeTerminal()
+    {
+        if (_nativeTerminal is not null)
         {
             return;
         }
-        _initialized = true;
 
-        var options = new CoreWebView2EnvironmentOptions
+        _nativeTerminal = new TerminalControl
         {
-            ScrollBarStyle = CoreWebView2ScrollbarStyle.FluentOverlay,
+            Margin = new Thickness(4),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Visibility = Visibility.Visible,
         };
-        var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, null, options);
-        await WebView.EnsureCoreWebView2Async(environment);
-        WebView.CoreWebView2.WebMessageReceived += (s, e) =>
-        {
-            var message = JsonSerializer.Deserialize(
-                e.WebMessageAsJson,
-                SerializerContext.Default.IncomingMessage
-            );
+        RootGrid.Children.Add(_nativeTerminal);
 
-            if (message is InputReceived input)
-            {
-                OnTextReceived?.Invoke(this, input.Data);
-            }
-            else if (message is TerminalSizeChanged size)
-            {
-                OnSizeChanged?.Invoke(
-                    this,
-                    new TerminalSize { Height = size.Rows, Width = size.Columns }
-                );
-            }
-        };
-        WebView.DefaultBackgroundColor = new Color
+        _nativeConnection = new NativeTerminalConnection(
+            () => OnInitialized?.Invoke(this, EventArgs.Empty),
+            text => OnTextReceived?.Invoke(this, text),
+            size => OnSizeChanged?.Invoke(this, size)
+        )
         {
-            A = 0,
-            R = 0,
-            G = 0,
-            B = 0,
+            IsReadOnly = IsReadOnly,
         };
-        WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-            "webviews.kubenavigator",
-            "WebViews",
-            CoreWebView2HostResourceAccessKind.Allow
-        );
-        WebView.CoreWebView2.ContextMenuRequested += CoreWebView2_ContextMenuRequested;
-        WebView.CoreWebView2.NavigationCompleted += (s, e) =>
-        {
-            OnInitialized?.Invoke(this, EventArgs.Empty);
-        };
-        //WebView.CoreWebView2.OpenDevToolsWindow();
-        WebView.CoreWebView2.Navigate("https://webviews.kubenavigator/Terminal/dist/index.html");
+        _nativeTerminal.AutoResize = true;
+        _nativeTerminal.Connection = _nativeConnection;
     }
 
-    private void CoreWebView2_ContextMenuRequested(
-        CoreWebView2 sender,
-        CoreWebView2ContextMenuRequestedEventArgs args
-    )
+    public void FocusTerminal()
     {
-        using var deferral = args.GetDeferral();
-        args.Handled = true;
-
-        var menu = new MenuFlyout();
-        var copy = new MenuFlyoutItem
-        {
-            Text = "Copy",
-            Icon = new SymbolIcon(Symbol.Copy),
-            IsEnabled = args.ContextMenuTarget.HasSelection,
-        };
-        copy.KeyboardAccelerators.Add(
-            new KeyboardAccelerator { Key = VirtualKey.C, Modifiers = VirtualKeyModifiers.Control }
-        );
-        copy.Click += (s, e) =>
-        {
-            var data = new DataPackage();
-            data.SetText(args.ContextMenuTarget.SelectionText);
-            Clipboard.SetContent(data);
-        };
-        menu.Items.Add(copy);
-
-        var paste = new MenuFlyoutItem
-        {
-            Text = "Paste",
-            Icon = new SymbolIcon(Symbol.Paste),
-            IsEnabled = !IsReadOnly,
-        };
-        paste.KeyboardAccelerators.Add(
-            new KeyboardAccelerator { Key = VirtualKey.V, Modifiers = VirtualKeyModifiers.Control }
-        );
-        paste.Click += (s, e) =>
-        {
-            var data = Clipboard.GetContent();
-            if (data.Contains(StandardDataFormats.Text))
-            {
-                data.GetTextAsync()
-                    .AsTask()
-                    .ContinueWith(t =>
-                    {
-                        Write(t.Result);
-                    });
-            }
-        };
-        menu.Items.Add(paste);
-
-        menu.ShowAt(WebView, args.Location);
+        _nativeTerminal?.FocusTerminal();
     }
+
+    private void ApplyNativeTheme(string themeName)
+    {
+        var dark = string.Equals(themeName, "dark", StringComparison.OrdinalIgnoreCase);
+        var background = GetTerminalBackgroundColor(dark);
+        var theme = CreateNativeTheme(dark, background);
+
+        // The adapter only applies the values it receives; theme selection and defaults remain app-owned.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            _nativeTerminal?.SetTheme(theme, "Cascadia Code", 12, background);
+        });
+    }
+
+    private DrawingColor GetTerminalBackgroundColor(bool dark)
+    {
+        if (RootGrid.Background is Microsoft.UI.Xaml.Media.SolidColorBrush brush && brush.Color.A != 0)
+        {
+            return DrawingColor.FromArgb(brush.Color.R, brush.Color.G, brush.Color.B);
+        }
+
+        return dark
+            ? DrawingColor.FromArgb(32, 32, 32)
+            : DrawingColor.FromArgb(243, 243, 243);
+    }
+
+    private static TerminalTheme CreateNativeTheme(bool dark, DrawingColor background)
+    {
+        uint[] colors = dark
+            ?
+            [
+                ColorRef(0x000000), ColorRef(0xcd3131), ColorRef(0x0dbc79), ColorRef(0xe5e510),
+                ColorRef(0x2472c8), ColorRef(0xbc3fbc), ColorRef(0x11a8cd), ColorRef(0xe5e5e5),
+                ColorRef(0x666666), ColorRef(0xf14c4c), ColorRef(0x23d18b), ColorRef(0xf5f543),
+                ColorRef(0x3b8eea), ColorRef(0xd670d6), ColorRef(0x29b8db), ColorRef(0xe5e5e5),
+            ]
+            :
+            [
+                ColorRef(0x000000), ColorRef(0xcd3131), ColorRef(0x107c10), ColorRef(0x949800),
+                ColorRef(0x0451a5), ColorRef(0xbc05bc), ColorRef(0x0598bc), ColorRef(0x555555),
+                ColorRef(0x666666), ColorRef(0xcd3131), ColorRef(0x14ce14), ColorRef(0xb5ba00),
+                ColorRef(0x0451a5), ColorRef(0xbc05bc), ColorRef(0x0598bc), ColorRef(0xa5a5a5),
+            ];
+
+        return new TerminalTheme
+        {
+            DefaultBackground = ColorRef((uint)(background.R << 16 | background.G << 8 | background.B)),
+            DefaultForeground = ColorRef(dark ? 0xffffffu : 0x000000u),
+            DefaultSelectionBackground = ColorRef(dark ? 0x264f78u : 0xadd6ffu),
+            CursorStyle = CursorStyle.BlinkingBar,
+            ColorTable = colors,
+        };
+    }
+
+    private static uint ColorRef(uint rgb) =>
+        ((rgb >> 16) & 0xff) | (rgb & 0x00ff00) | ((rgb & 0xff) << 16);
 }

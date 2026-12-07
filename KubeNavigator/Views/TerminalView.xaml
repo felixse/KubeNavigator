@@ -7,9 +7,8 @@
   xmlns:local="using:KubeNavigator.Views"
   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
   Loaded="UserControl_Loaded"
+  Unloaded="UserControl_Unloaded"
   mc:Ignorable="d"
 >
-  <Grid Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
-    <WebView2 x:Name="WebView" Margin="4" />
-  </Grid>
+  <Grid x:Name="RootGrid" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
 </UserControl>

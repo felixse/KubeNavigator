@@ -17,6 +17,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>preview</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NativeTerminalRuntime>$(MSBuildProjectDirectory)\..\external\terminal\bin\$(Platform)\$(Configuration)\Microsoft.Terminal.Control\Microsoft.Terminal.Control.dll</NativeTerminalRuntime>
   </PropertyGroup>
 
   <ItemGroup>
@@ -48,7 +49,6 @@
     <Content Include="Assets\Square44x44Logo.targetsize-24_altform-unplated.png" />
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
     <Content Include="WindowIcon.ico" />
-    <Content Include="WebViews\Terminal\dist\index.html" />
   </ItemGroup>
 
   <ItemGroup>
@@ -88,6 +88,9 @@
     <PackageReference Include="Vecc.YamlDotNet.Analyzers.StaticGenerator" Version="18.1.0" />
     <PackageReference Include="WinUIEdit" Version="0.0.5-prerelease" />
     <PackageReference Include="WinUIEx" Version="2.9.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NativeTerminal\KubeNavigator.NativeTerminal.WinUI3\KubeNavigator.NativeTerminal.WinUI3.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Page Update="Views\ConfirmDeletionDialog.xaml">
@@ -141,9 +144,6 @@
     <Page Update="DetailWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
     </Page>
-  </ItemGroup>
-  <ItemGroup>
-    <Folder Include="WebViews\Terminal\dist\assets\" />
   </ItemGroup>
   <ItemGroup>
     <Compile Update="Properties\Resources.Designer.cs">
@@ -229,6 +229,19 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
   </ItemGroup>
+
+  <Target Name="ValidateTerminalNativeRuntime" BeforeTargets="PrepareForBuild" Condition="!Exists('$(NativeTerminalRuntime)')">
+    <Error Text="The native terminal requires the patched composition runtime at '$(NativeTerminalRuntime)'. Build the Windows Terminal projects documented in NativeTerminal\KubeNavigator.NativeTerminal.WinUI3\README.md (or run NativeTerminal\Build-PatchedTerminal.ps1)." />
+  </Target>
+
+  <Target Name="CopyTerminalNativeRuntimeToApp" AfterTargets="Build;Publish">
+    <ItemGroup>
+      <TerminalNativeRuntime Include="$(NativeTerminalRuntime)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(TerminalNativeRuntime)" DestinationFolder="$(TargetDir)" />
+    <Copy SourceFiles="@(TerminalNativeRuntime)" DestinationFolder="$(TargetDir)AppX" Condition="Exists('$(TargetDir)AppX')" />
+    <Copy SourceFiles="@(TerminalNativeRuntime)" DestinationFolder="$(PublishDir)" Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+  </Target>
 
   <!--
     Defining the "HasPackageAndPublishMenuAddedByProject" property here allows the Solution

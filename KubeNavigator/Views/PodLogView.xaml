@@ -32,15 +32,6 @@
         Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
       />
     </Grid>
-    <!--<ScrollViewer x:Name="ScrollViewer" Grid.Row="1">
-            <RichTextBlock
-                x:Name="RichTextBlock"
-                Padding="8"
-                FontFamily="Cascadia Mono"
-                ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                ScrollViewer.VerticalScrollBarVisibility="Auto" />
-        </ScrollViewer>-->
-    <!--<WebView2 x:Name="WebView" Grid.Row="1" />-->
     <local:TerminalView x:Name="Terminal" Grid.Row="1" IsReadOnly="True" />
   </Grid>
 </UserControl>

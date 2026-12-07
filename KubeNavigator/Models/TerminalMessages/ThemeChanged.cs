@@ -1,10 +1,7 @@
-﻿using System.Text.Json.Serialization;
+﻿namespace KubeNavigator.Models.TerminalMessages;
 
-namespace KubeNavigator.Models.TerminalMessages
+public class ThemeChanged : OutgoingMessage
 {
-    public class ThemeChanged : OutgoingMessage
-    {
-        [JsonPropertyName("theme")]
-        public required string Theme { get; set; }
-    }
+    public required string Theme { get; set; }
 }
+

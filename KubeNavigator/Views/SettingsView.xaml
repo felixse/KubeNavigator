@@ -132,10 +132,6 @@
                   NavigateUri="https://github.com/weichch/system-text-json-jsondiffpatch"
                 />
                 <HyperlinkButton
-                  Content="ts-pattern"
-                  NavigateUri="https://github.com/gvergnaud/ts-pattern"
-                />
-                <HyperlinkButton
                   Content="Windows App SDK"
                   NavigateUri="https://github.com/microsoft/WindowsAppSDK"
                 />
@@ -144,16 +140,16 @@
                   NavigateUri="https://github.com/CommunityToolkit/Windows"
                 />
                 <HyperlinkButton
+                  Content="Windows Terminal"
+                  NavigateUri="https://github.com/microsoft/terminal"
+                />
+                <HyperlinkButton
                   Content="WinUIEdit"
                   NavigateUri="https://github.com/BreeceW/WinUIEdit"
                 />
                 <HyperlinkButton
                   Content="WinUIEx"
                   NavigateUri="https://github.com/dotMorten/WinUIEx"
-                />
-                <HyperlinkButton
-                  Content="xterm.js"
-                  NavigateUri="https://github.com/xtermjs/xterm.js"
                 />
               </StackPanel>
             </controls:SettingsCard>

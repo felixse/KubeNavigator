@@ -32,7 +32,7 @@ public class ContentDialogService : IContentDialogService
             XamlRoot = Page?.XamlRoot,
             RequestedTheme = GetRequestedTheme(),
         };
-        var result = await dialog.ShowAsync();
+        var result = await ShowDialogAsync(dialog);
 
         return result == ContentDialogResult.Primary;
     }
@@ -54,7 +54,7 @@ public class ContentDialogService : IContentDialogService
             dialog.OpenInBrowser = options.OpenInBrowser;
         }
 
-        var result = await dialog.ShowAsync();
+        var result = await ShowDialogAsync(dialog);
 
         if (result == ContentDialogResult.Primary)
         {
@@ -107,7 +107,7 @@ public class ContentDialogService : IContentDialogService
             RequestedTheme = GetRequestedTheme(),
         };
 
-        await dialog.ShowAsync();
+        await ShowDialogAsync(dialog);
 
         if (dialog.Error is not null)
         {
@@ -131,7 +131,7 @@ public class ContentDialogService : IContentDialogService
             RequestedTheme = GetRequestedTheme(),
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await ShowDialogAsync(dialog);
         return result == ContentDialogResult.Primary;
     }
 
@@ -147,7 +147,7 @@ public class ContentDialogService : IContentDialogService
             RequestedTheme = GetRequestedTheme(),
         };
 
-        await dialog.ShowAsync();
+        await ShowDialogAsync(dialog);
     }
 
     public async Task<bool> ConfirmAsync(string title, string message)
@@ -163,8 +163,13 @@ public class ContentDialogService : IContentDialogService
             RequestedTheme = GetRequestedTheme(),
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await ShowDialogAsync(dialog);
         return result == ContentDialogResult.Primary;
+    }
+
+    private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
+    {
+        return await dialog.ShowAsync();
     }
 
     private ElementTheme GetRequestedTheme()

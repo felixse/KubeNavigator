@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+	<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+	<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+	<RootNamespace>KubeNavigator.NativeTerminal</RootNamespace>
+	<AssemblyName>KubeNavigator.NativeTerminal.WinUI3</AssemblyName>
+	<PackageId>KubeNavigator.NativeTerminal.WinUI3</PackageId>
+	<Version>0.1.0</Version>
+	<UseWinUI>true</UseWinUI>
+	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	<Nullable>enable</Nullable>
+	<PublishAot>true</PublishAot>
+	<Platforms>AnyCPU;x64;ARM64</Platforms>
+	<TerminalNativePlatform Condition="'$(Platform)' == 'AnyCPU'">x64</TerminalNativePlatform>
+	<TerminalNativePlatform Condition="'$(Platform)' != 'AnyCPU'">$(Platform)</TerminalNativePlatform>
+	<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+	<IncludeBuildOutput>true</IncludeBuildOutput>
+	<PackageReadmeFile>README.md</PackageReadmeFile>
+	<Description>WinUI 3 adapter for the Windows Terminal renderer used by KubeNavigator.</Description>
+	<Authors>KubeNavigator</Authors>
+	<PackageProjectUrl>https://github.com/felixse/KubeNavigator</PackageProjectUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+	<PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.1-experimental" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<Page Update="TerminalControl.xaml">
+	  <Generator>MSBuild:Compile</Generator>
+	</Page>
+  </ItemGroup>
+
+  <ItemGroup>
+	<None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <Target Name="BuildPatchedTerminalRuntime" BeforeTargets="Build" Condition="'$(BuildPatchedTerminalRuntime)' == 'true'">
+	<Message Importance="high" Text="Building the patched Windows Terminal runtime ($(TerminalNativePlatform)/$(Configuration))." />
+	<Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\Build-PatchedTerminal.ps1&quot; -Platform &quot;$(TerminalNativePlatform)&quot; -Configuration &quot;$(Configuration)&quot;" />
+  </Target>
+
+  <Target Name="CopyTerminalNativeRuntime" AfterTargets="Build;Publish">
+	<PropertyGroup>
+	  <TerminalNativeRuntime>$(MSBuildProjectDirectory)\..\..\external\terminal\bin\$(TerminalNativePlatform)\$(Configuration)\Microsoft.Terminal.Control\Microsoft.Terminal.Control.dll</TerminalNativeRuntime>
+	</PropertyGroup>
+	<Error Condition="!Exists('$(TerminalNativeRuntime)')" Text="The patched Windows Terminal composition runtime was not found at '$(TerminalNativeRuntime)'. Run NativeTerminal\Build-PatchedTerminal.ps1 or build with -p:BuildPatchedTerminalRuntime=true." />
+	<Copy SourceFiles="$(TerminalNativeRuntime)" DestinationFolder="$(TargetDir)" />
+  </Target>
+</Project>

@@ -49,7 +49,7 @@
 - **Dark/Light Theme**: System-aware theming with manual override
 - **Multi-Window Support**: Open resources in separate windows for multi-monitor setups
 - **Workspace Management**: Organize your work with multiple workspaces and tabs
-- **Terminal Integration**: WebView2-based terminal for logs and shell sessions with xterm.js
+- **Terminal Integration**: Native Windows Terminal renderer (via a WinUI 3 `SwapChainPanel` adapter) for logs and shell sessions
 
 ## 📋 Prerequisites
 
@@ -68,13 +68,13 @@
    ```
 
 2. **Install build tools**
-   - Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), Windows SDK 10.0.26100 or newer, and Node.js 20.19 or later in the 20.x series, or 22.12 or newer.
+   - Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), Windows SDK 10.0.26100 or newer, and Visual Studio with the "Desktop development with C++" workload (required to build the patched native terminal runtime).
 
-3. **Build the terminal**
-   ```bash
-   npm ci --prefix KubeNavigator/WebViews/Terminal
-   npm run build --prefix KubeNavigator/WebViews/Terminal
+3. **Build the patched native terminal runtime**
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\NativeTerminal\Build-PatchedTerminal.ps1 -Platform x64 -Configuration Release
    ```
+   This initializes `external/terminal`, applies the repository-owned composition patch, builds the proxy IDL project, and builds `Microsoft.Terminal.Control.dll`. This runtime is required to build and run the application — there is no WebView2/xterm.js fallback.
 
 4. **Restore NuGet packages**
    ```bash
@@ -129,7 +129,6 @@ dotnet publish -c Release -r win-x64 --self-contained
 #### Application Logs
 - Access application logs through the shelf at the bottom
 - View real-time logs with color-coded severity levels
-- Search and filter log messages
 
 ## 🏗️ Architecture
 
@@ -139,7 +138,7 @@ dotnet publish -c Release -r win-x64 --self-contained
 - **MVVM**: CommunityToolkit.Mvvm for clean architecture
 - **Kubernetes Client**: Official KubernetesClient library
 - **Logging**: Serilog with Microsoft.Extensions.Logging integration
-- **Terminal**: xterm.js via WebView2
+- **Terminal**: Native Windows Terminal renderer via a WinUI 3 `SwapChainPanel` adapter (see `NativeTerminal/`)
 
 ### Project Structure
 ```
@@ -158,9 +157,10 @@ KubeNavigator/
 │   └── Shelf/            # Bottom shelf VMs (logs, shell, etc.)
 ├── Views/                 # XAML views
 ├── Converters/           # Value converters for data binding
-├── TemplateSelectors/    # DataTemplate selectors
-└── WebViews/             # Web-based terminal implementation
+└── TemplateSelectors/    # DataTemplate selectors
 ```
+
+The native terminal renderer lives in `NativeTerminal/KubeNavigator.NativeTerminal.WinUI3/` (a WinUI 3 adapter around a patched Windows Terminal control); see that project's `README.md` for the build requirements.
 
 ## 🐛 Troubleshooting
 
@@ -215,7 +215,7 @@ This project is licensed under the GPL v3 License - see the [LICENSE](LICENSE) f
 - [KubernetesClient](https://github.com/kubernetes-client/csharp) - Official Kubernetes C# client
 - [Windows Community Toolkit](https://github.com/CommunityToolkit/WindowsCommunityToolkit) - WinUI components and helpers
 - [Serilog](https://serilog.net/) - Structured logging
-- [xterm.js](https://xtermjs.org/) - Terminal emulator
+- [Windows Terminal](https://github.com/microsoft/terminal) - Native terminal rendering
 
 ## 📧 Contact
 

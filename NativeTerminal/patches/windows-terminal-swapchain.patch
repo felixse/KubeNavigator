@@ -1,0 +1,317 @@
+diff --git a/src/cascadia/TerminalControl/HwndTerminal.cpp b/src/cascadia/TerminalControl/HwndTerminal.cpp
+index 2c792e81c..7d584ddb5 100644
+--- a/src/cascadia/TerminalControl/HwndTerminal.cpp
++++ b/src/cascadia/TerminalControl/HwndTerminal.cpp
+@@ -238,26 +238,26 @@ static bool RegisterTermClass(HINSTANCE hInstance) noexcept
+     return RegisterClassW(&wc) != 0;
+ }
+ 
+-HwndTerminal::HwndTerminal(HWND parentHwnd) noexcept :
++HwndTerminal::HwndTerminal(HWND parentHwnd, bool composition) noexcept :
+     _desiredFont{ L"Consolas", 0, DEFAULT_FONT_WEIGHT, 14, CP_UTF8 },
+     _actualFont{ L"Consolas", 0, DEFAULT_FONT_WEIGHT, { 0, 14 }, CP_UTF8, false },
+     _uiaProvider{ nullptr },
+     _currentDpi{ USER_DEFAULT_SCREEN_DPI },
+     _pfnWriteCallback{ nullptr },
++    _pfnSwapChainCallback{ nullptr },
++    _composition{ composition },
+     _multiClickTime{ 500 } // this will be overwritten by the windows system double-click time
+ {
+     auto hInstance = wil::GetModuleInstanceHandle();
+ 
+     if (RegisterTermClass(hInstance))
+     {
++        const auto windowStyle = composition ? WS_POPUP : WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_VISIBLE;
+         CreateWindowExW(
+             0,
+             term_window_class,
+             nullptr,
+-            WS_CHILD |
+-                WS_CLIPCHILDREN |
+-                WS_CLIPSIBLINGS |
+-                WS_VISIBLE,
++            windowStyle,
+             0,
+             0,
+             0,
+@@ -285,7 +285,14 @@ HRESULT HwndTerminal::Initialize()
+     _renderer = std::make_unique<::Microsoft::Console::Render::Renderer>(renderSettings, _terminal.get());
+ 
+     auto engine = std::make_unique<::Microsoft::Console::Render::AtlasEngine>();
+-    RETURN_IF_FAILED(engine->SetHwnd(_hwnd.get()));
++    RETURN_IF_FAILED(engine->SetHwnd(_composition ? nullptr : _hwnd.get()));
++    engine->SetCallback([this](HANDLE handle) {
++        _swapChainHandle.store(handle, std::memory_order_release);
++        if (_pfnSwapChainCallback)
++        {
++            _pfnSwapChainCallback();
++        }
++    });
+     _renderer->AddRenderEngine(engine.get());
+ 
+     _UpdateFont(USER_DEFAULT_SCREEN_DPI);
+@@ -365,6 +372,16 @@ void HwndTerminal::RegisterWriteCallback(const void _stdcall callback(wchar_t*))
+     _pfnWriteCallback = callback;
+ }
+ 
++void HwndTerminal::RegisterSwapChainCallback(const void _stdcall callback())
++{
++    _pfnSwapChainCallback = callback;
++}
++
++HANDLE HwndTerminal::GetSwapChainHandle() const noexcept
++{
++    return _swapChainHandle.load(std::memory_order_acquire);
++}
++
+ ::Microsoft::Console::Render::IRenderData* HwndTerminal::GetRenderData() const noexcept
+ {
+     return _terminal.get();
+@@ -469,7 +486,19 @@ void _stdcall AvoidBuggyTSFConsoleFlags()
+ 
+ HRESULT _stdcall CreateTerminal(HWND parentHwnd, _Out_ void** hwnd, _Out_ void** terminal)
+ {
+-    auto publicTerminal = std::make_unique<HwndTerminal>(parentHwnd);
++    auto publicTerminal = std::make_unique<HwndTerminal>(parentHwnd, false);
++
++    RETURN_IF_FAILED(publicTerminal->Initialize());
++
++    *hwnd = publicTerminal->GetHwnd();
++    *terminal = publicTerminal.release();
++
++    return S_OK;
++}
++
++HRESULT _stdcall CreateCompositionTerminal(HWND parentHwnd, _Out_ void** hwnd, _Out_ void** terminal)
++{
++    auto publicTerminal = std::make_unique<HwndTerminal>(parentHwnd, true);
+ 
+     RETURN_IF_FAILED(publicTerminal->Initialize());
+ 
+@@ -495,6 +524,20 @@ try
+ }
+ CATCH_LOG()
+ 
++void _stdcall TerminalRegisterSwapChainCallback(void* terminal, const void __stdcall callback())
++try
++{
++    const auto publicTerminal = static_cast<HwndTerminal*>(terminal);
++    publicTerminal->RegisterSwapChainCallback(callback);
++}
++CATCH_LOG()
++
++HANDLE _stdcall TerminalGetSwapChainHandle(void* terminal)
++{
++    const auto publicTerminal = static_cast<HwndTerminal*>(terminal);
++    return publicTerminal->GetSwapChainHandle();
++}
++
+ void _stdcall TerminalSendOutput(void* terminal, LPCWSTR data)
+ try
+ {
+@@ -701,6 +744,59 @@ try
+ }
+ CATCH_RETURN();
+ 
++void _stdcall TerminalSearch(void* terminal, LPCWSTR text, bool executeSearch, bool goForward)
++try
++{
++    const auto publicTerminal = static_cast<HwndTerminal*>(terminal);
++    if (!publicTerminal || !publicTerminal->_terminal || !text || !*text)
++    {
++        return;
++    }
++
++    const auto lock = publicTerminal->_terminal->LockForWriting();
++    const std::wstring_view needle{ text };
++    constexpr auto flags = SearchFlag::CaseInsensitive;
++    const auto searchInvalidated = publicTerminal->_searcher.IsStale(*publicTerminal->_terminal, needle, flags);
++    std::vector<til::point_span> oldResults;
++
++    if (searchInvalidated)
++    {
++        oldResults = publicTerminal->_searcher.ExtractResults();
++        publicTerminal->_searcher.Reset(*publicTerminal->_terminal, needle, flags, !goForward);
++        publicTerminal->_terminal->SetSearchHighlights(publicTerminal->_searcher.Results());
++    }
++
++    if (executeSearch)
++    {
++        publicTerminal->_searcher.FindNext(!goForward);
++    }
++
++    publicTerminal->_terminal->SetSearchHighlightFocused(
++        gsl::narrow<size_t>(std::max<ptrdiff_t>(0, publicTerminal->_searcher.CurrentMatch()))
++    );
++    publicTerminal->_renderer->TriggerSearchHighlight(oldResults);
++    publicTerminal->_terminal->ScrollToSearchHighlight(0);
++}
++CATCH_LOG();
++
++void _stdcall TerminalClearSearch(void* terminal)
++try
++{
++    const auto publicTerminal = static_cast<HwndTerminal*>(terminal);
++    if (!publicTerminal || !publicTerminal->_terminal)
++    {
++        return;
++    }
++
++    const auto lock = publicTerminal->_terminal->LockForWriting();
++    const auto oldResults = publicTerminal->_searcher.ExtractResults();
++    publicTerminal->_terminal->SetSearchHighlights({});
++    publicTerminal->_terminal->SetSearchHighlightFocused(0);
++    publicTerminal->_renderer->TriggerSearchHighlight(oldResults);
++    publicTerminal->_searcher = {};
++}
++CATCH_LOG();
++
+ void HwndTerminal::_ClearSelection()
+ {
+     if (!_terminal)
+@@ -841,12 +937,12 @@ catch (...)
+     return false;
+ }
+ 
+-void HwndTerminal::_SendKeyEvent(WORD vkey, WORD scanCode, WORD flags, bool keyDown) noexcept
++bool HwndTerminal::_SendKeyEvent(WORD vkey, WORD scanCode, WORD flags, bool keyDown) noexcept
+ try
+ {
+     if (!_terminal)
+     {
+-        return;
++        return false;
+     }
+ 
+     auto modifiers = getControlKeyState();
+@@ -867,9 +963,11 @@ try
+     if (out)
+     {
+         _WriteTextToConnection(*out);
++        return true;
+     }
++    return false;
+ }
+-CATCH_LOG();
++CATCH_LOG_RETURN_FALSE()
+ 
+ void HwndTerminal::_SendCharEvent(wchar_t ch, WORD scanCode, WORD flags) noexcept
+ try
+@@ -915,13 +1013,13 @@ try
+ }
+ CATCH_LOG();
+ 
+-void _stdcall TerminalSendKeyEvent(void* terminal, WORD vkey, WORD scanCode, WORD flags, bool keyDown)
++bool _stdcall TerminalSendKeyEvent(void* terminal, WORD vkey, WORD scanCode, WORD flags, bool keyDown)
+ try
+ {
+     const auto publicTerminal = static_cast<HwndTerminal*>(terminal);
+-    publicTerminal->_SendKeyEvent(vkey, scanCode, flags, keyDown);
++    return publicTerminal->_SendKeyEvent(vkey, scanCode, flags, keyDown);
+ }
+-CATCH_LOG()
++CATCH_LOG_RETURN_FALSE()
+ 
+ void _stdcall TerminalSendCharEvent(void* terminal, wchar_t ch, WORD scanCode, WORD flags)
+ try
+diff --git a/src/cascadia/TerminalControl/HwndTerminal.hpp b/src/cascadia/TerminalControl/HwndTerminal.hpp
+index 68ffc73ec..cbf7831ed 100644
+--- a/src/cascadia/TerminalControl/HwndTerminal.hpp
++++ b/src/cascadia/TerminalControl/HwndTerminal.hpp
+@@ -4,6 +4,7 @@
+ #pragma once
+ 
+ #include "../../buffer/out/textBuffer.hpp"
++#include "../../buffer/out/search.h"
+ #include "../../renderer/inc/FontInfoDesired.hpp"
+ #include "../../types/IControlAccessibilityInfo.h"
+ #include "../../tsf/Handle.h"
+@@ -43,6 +44,7 @@ typedef struct _TerminalTheme
+ extern "C" {
+ __declspec(dllexport) void _stdcall AvoidBuggyTSFConsoleFlags();
+ __declspec(dllexport) HRESULT _stdcall CreateTerminal(HWND parentHwnd, _Out_ void** hwnd, _Out_ void** terminal);
++__declspec(dllexport) HRESULT _stdcall CreateCompositionTerminal(HWND parentHwnd, _Out_ void** hwnd, _Out_ void** terminal);
+ __declspec(dllexport) void _stdcall TerminalSendOutput(void* terminal, LPCWSTR data);
+ __declspec(dllexport) void _stdcall TerminalRegisterScrollCallback(void* terminal, void __stdcall callback(int, int, int));
+ __declspec(dllexport) HRESULT _stdcall TerminalTriggerResize(_In_ void* terminal, _In_ til::CoordType width, _In_ til::CoordType height, _Out_ til::size* dimensions);
+@@ -50,20 +52,24 @@ __declspec(dllexport) HRESULT _stdcall TerminalTriggerResizeWithDimension(_In_ v
+ __declspec(dllexport) HRESULT _stdcall TerminalCalculateResize(_In_ void* terminal, _In_ til::CoordType width, _In_ til::CoordType height, _Out_ til::size* dimensions);
+ __declspec(dllexport) void _stdcall TerminalDpiChanged(void* terminal, int newDpi);
+ __declspec(dllexport) void _stdcall TerminalUserScroll(void* terminal, int viewTop);
++__declspec(dllexport) void _stdcall TerminalSearch(void* terminal, LPCWSTR text, bool executeSearch, bool goForward);
++__declspec(dllexport) void _stdcall TerminalClearSearch(void* terminal);
+ __declspec(dllexport) const wchar_t* _stdcall TerminalGetSelection(void* terminal);
+ __declspec(dllexport) bool _stdcall TerminalIsSelectionActive(void* terminal);
+ __declspec(dllexport) void _stdcall DestroyTerminal(void* terminal);
+ __declspec(dllexport) void _stdcall TerminalSetTheme(void* terminal, TerminalTheme theme, LPCWSTR fontFamily, til::CoordType fontSize, int newDpi);
+ __declspec(dllexport) void _stdcall TerminalRegisterWriteCallback(void* terminal, const void __stdcall callback(wchar_t*));
+-__declspec(dllexport) void _stdcall TerminalSendKeyEvent(void* terminal, WORD vkey, WORD scanCode, WORD flags, bool keyDown);
+-__declspec(dllexport) void _stdcall TerminalSendCharEvent(void* terminal, wchar_t ch, WORD flags, WORD scanCode);
++__declspec(dllexport) void _stdcall TerminalRegisterSwapChainCallback(void* terminal, const void __stdcall callback());
++__declspec(dllexport) HANDLE _stdcall TerminalGetSwapChainHandle(void* terminal);
++__declspec(dllexport) bool _stdcall TerminalSendKeyEvent(void* terminal, WORD vkey, WORD scanCode, WORD flags, bool keyDown);
++__declspec(dllexport) void _stdcall TerminalSendCharEvent(void* terminal, wchar_t ch, WORD scanCode, WORD flags);
+ __declspec(dllexport) void _stdcall TerminalSetFocused(void* terminal, bool focused);
+ };
+ 
+ struct HwndTerminal : ::Microsoft::Console::Types::IControlAccessibilityInfo
+ {
+ public:
+-    HwndTerminal(HWND hwnd) noexcept;
++    HwndTerminal(HWND hwnd, bool composition) noexcept;
+ 
+     HwndTerminal(const HwndTerminal&) = default;
+     HwndTerminal(HwndTerminal&&) = default;
+@@ -77,6 +83,8 @@ public:
+     HRESULT Refresh(const til::size windowSize, _Out_ til::size* dimensions);
+     void RegisterScrollCallback(std::function<void(int, int, int)> callback);
+     void RegisterWriteCallback(const void _stdcall callback(wchar_t*));
++    void RegisterSwapChainCallback(const void _stdcall callback());
++    HANDLE GetSwapChainHandle() const noexcept;
+     ::Microsoft::Console::Render::IRenderData* GetRenderData() const noexcept;
+     HWND GetHwnd() const noexcept;
+ 
+@@ -103,9 +111,13 @@ private:
+     FontInfo _actualFont;
+     int _currentDpi;
+     std::function<void(wchar_t*)> _pfnWriteCallback;
++    std::function<void()> _pfnSwapChainCallback;
++    std::atomic<HANDLE> _swapChainHandle{ nullptr };
++    bool _composition;
+     ::Microsoft::WRL::ComPtr<HwndTerminalAutomationPeer> _uiaProvider;
+ 
+     std::unique_ptr<::Microsoft::Terminal::Core::Terminal> _terminal;
++    Search _searcher;
+ 
+     std::unique_ptr<::Microsoft::Console::Render::Renderer> _renderer;
+     std::unique_ptr<::Microsoft::Console::Render::AtlasEngine> _renderEngine;
+@@ -124,14 +136,19 @@ private:
+     Microsoft::Console::TSF::Handle _tsfHandle;
+ 
+     friend HRESULT _stdcall CreateTerminal(HWND parentHwnd, _Out_ void** hwnd, _Out_ void** terminal);
++    friend HRESULT _stdcall CreateCompositionTerminal(HWND parentHwnd, _Out_ void** hwnd, _Out_ void** terminal);
++    friend void _stdcall TerminalRegisterSwapChainCallback(void* terminal, const void __stdcall callback());
++    friend HANDLE _stdcall TerminalGetSwapChainHandle(void* terminal);
+     friend HRESULT _stdcall TerminalTriggerResize(_In_ void* terminal, _In_ til::CoordType width, _In_ til::CoordType height, _Out_ til::size* dimensions);
+     friend HRESULT _stdcall TerminalTriggerResizeWithDimension(_In_ void* terminal, _In_ til::size dimensions, _Out_ til::size* dimensionsInPixels);
+     friend HRESULT _stdcall TerminalCalculateResize(_In_ void* terminal, _In_ til::CoordType width, _In_ til::CoordType height, _Out_ til::size* dimensions);
+     friend void _stdcall TerminalDpiChanged(void* terminal, int newDpi);
+     friend void _stdcall TerminalUserScroll(void* terminal, int viewTop);
++    friend void _stdcall TerminalSearch(void* terminal, LPCWSTR text, bool executeSearch, bool goForward);
++    friend void _stdcall TerminalClearSearch(void* terminal);
+     friend const wchar_t* _stdcall TerminalGetSelection(void* terminal);
+     friend bool _stdcall TerminalIsSelectionActive(void* terminal);
+-    friend void _stdcall TerminalSendKeyEvent(void* terminal, WORD vkey, WORD scanCode, WORD flags, bool keyDown);
++    friend bool _stdcall TerminalSendKeyEvent(void* terminal, WORD vkey, WORD scanCode, WORD flags, bool keyDown);
+     friend void _stdcall TerminalSendCharEvent(void* terminal, wchar_t ch, WORD scanCode, WORD flags);
+     friend void _stdcall TerminalSetTheme(void* terminal, TerminalTheme theme, LPCWSTR fontFamily, til::CoordType fontSize, int newDpi);
+     friend void _stdcall TerminalSetFocused(void* terminal, bool focused);
+@@ -154,7 +171,7 @@ private:
+     bool _CanSendVTMouseInput() const noexcept;
+     bool _SendMouseEvent(UINT uMsg, WPARAM wParam, LPARAM lParam) noexcept;
+ 
+-    void _SendKeyEvent(WORD vkey, WORD scanCode, WORD flags, bool keyDown) noexcept;
++    bool _SendKeyEvent(WORD vkey, WORD scanCode, WORD flags, bool keyDown) noexcept;
+     void _SendCharEvent(wchar_t ch, WORD scanCode, WORD flags) noexcept;
+ 
+     // Inherited via IControlAccessibilityInfo

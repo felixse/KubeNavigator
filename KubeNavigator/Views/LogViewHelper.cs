@@ -89,3 +89,4 @@ internal sealed class LogViewHelper
         }
     }
 }
+

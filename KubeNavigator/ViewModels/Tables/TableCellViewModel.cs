@@ -20,26 +20,33 @@ public sealed partial class TableCellViewModel : ObservableObject
 
     public string? Status => Value as string;
 
+    private ObservableCollection<object>? _items;
+    private bool _itemsInitialized;
+
+    partial void OnValueChanged(object? value)
+    {
+        _items = null;
+        _itemsInitialized = false;
+    }
+
     public IEnumerable? Items
     {
         get
         {
-            if (Value is null || Value is string)
+            if (!_itemsInitialized)
             {
-                return null;
-            }
-
-            if (Value is IEnumerable enumerable && Value is not string)
-            {
-                var collection = new ObservableCollection<object>();
-                foreach (var item in enumerable)
+                if (Value is IEnumerable enumerable && Value is not string)
                 {
-                    collection.Add(item!);
+                    _items = [];
+                    foreach (var item in enumerable)
+                    {
+                        _items.Add(item!);
+                    }
                 }
-                return collection;
+                _itemsInitialized = true;
             }
 
-            return null;
+            return _items;
         }
     }
 }

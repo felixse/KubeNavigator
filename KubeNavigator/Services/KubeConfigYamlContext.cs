@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using k8s.KubeConfigModels;
 using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.TypeInspectors;
 
 namespace KubeNavigator.Services;
 
@@ -22,9 +26,9 @@ namespace KubeNavigator.Services;
 [YamlSerializable(typeof(ExternalExecution))]
 // NamedExtension (kubeconfig "extensions" fields) is intentionally NOT registered:
 // its "Extension" member is typed `dynamic`, which YamlDotNet's static source
-// generator cannot emit code for (CS1962). This is an uncommon, advanced
-// kubeconfig feature; IgnoreUnmatchedProperties means any "extensions" entries
-// are simply skipped rather than causing a deserialization failure.
+// generator cannot emit code for (CS1962). The static generator also cannot create
+// K8SConfiguration.Preferences (IDictionary<string, object>). Both are hidden by
+// IgnoredPropertiesTypeInspector so those keys are skipped instead of throwing.
 public sealed partial class KubeConfigYamlContext : StaticContext { }
 
 /// <summary>
@@ -37,9 +41,33 @@ internal static class KubeConfigYaml
     public static IDeserializer Deserializer { get; } = new StaticDeserializerBuilder(
         new KubeConfigYamlContext()
     )
+        .WithTypeInspector(inner => new IgnoredPropertiesTypeInspector(inner))
         .IgnoreUnmatchedProperties()
         .Build();
 
     public static K8SConfiguration Deserialize(string yaml) =>
         Deserializer.Deserialize<K8SConfiguration>(yaml);
+
+    private sealed class IgnoredPropertiesTypeInspector(ITypeInspector inner)
+        : TypeInspectorSkeleton
+    {
+        private static readonly HashSet<string> IgnoredNames = ["preferences", "extensions"];
+
+        public override IEnumerable<IPropertyDescriptor> GetProperties(
+            Type type,
+            object? container
+        ) =>
+            inner
+                .GetProperties(type, container)
+                .Where(p => !IgnoredNames.Contains(p.Name));
+
+        public override string GetEnumName(Type enumType, string name) =>
+            inner.GetEnumName(enumType, name);
+
+        public override string GetEnumValue(object enumValue) => inner.GetEnumValue(enumValue);
+
+        public override bool HasParseMethod(Type type) => inner.HasParseMethod(type);
+
+        public override object? Parse(string value, Type type) => inner.Parse(value, type);
+    }
 }
